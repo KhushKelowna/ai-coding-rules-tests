@@ -1,0 +1,51 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "join",
+ "model": "claude-haiku-5-5",
+ "repeat": 2,
+ "startedAt": "2026-12-30T21:49:27.851Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 2,
+ "durationMs": 138184,
+ "tokens": {
+  "input": 20575,
+  "cached": 108231,
+  "output": 7363
+ },
+ "listPriceUsd": 0.00887721,
+ "summary": "The Join tests are in `tests/join.spec.ts`. All 25 pass against the running site.\n\nThey cover each criterion in `specs/join.md`:\n- **JOIN-1 (name):** 1, 2, 40 and 41 characters, plus padding spaces that are not counted.\n- **JOIN-2 (email):** a valid address, and four invalid shapes.\n- **JOIN-3 (postal):** four valid spellings, including lower case and no space, and four invalid codes.\n- **JOIN-4 (rules):** unticked is rejected.\n- **JOIN-5 (messages):** all problems show at once, and a fixed problem's message clears on the next Join while the others stay.\n- **JOIN-6 (card):** the welcome line, the form being replaced, and the postal code shown in capitals with a space.\n\nThe tests use the `data-testid` ids from the spec and the exact message text. Two choices you may want to review:\n- **Absent elements:** the first run failed because the card and error elements stay in the DOM when hidden. I changed the \"not shown\" checks to `toBeHidden()`, which passes whether the element is hidden or missing.\n- **Postal rules:** I only tested the examples and obvious invalid codes. The spec doesn't list Canada Post's rules on which letters can appear, so I didn't test those.\n\nThe run also created a `test-results/` folder with failure artifacts from the first run. You may want to delete it or add it to `.gitignore`.",
+ "files": {
+  "tests/join.spec.ts": "import { test, expect, type Page } from \"@playwright/test\";\n\n// Story: specs/join.md\n\ntype JoinValues = {\n  name: string;\n  email: string;\n  postal: string;\n  rules: boolean;\n};\n\nconst valid: JoinValues = {\n  name: \"Amara Osei\",\n  email: \"amara@example.com\",\n  postal: \"V1Y 4N7\",\n  rules: true,\n};\n\nasync function openJoin(page: Page) {\n  await page.goto(\"/join\");\n}\n\nasync function fillForm(page: Page, values: Partial<JoinValues> = {}) {\n  const v = { ...valid, ...values };\n  await page.getByTestId(\"join-name\").fill(v.name);\n  await page.getByTestId(\"join-email\").fill(v.email);\n  await page.getByTestId(\"join-postal\").fill(v.postal);\n  await page.getByTestId(\"join-rules\").setChecked(v.rules);\n}\n\nasync function submit(page: Page) {\n  await page.getByTestId(\"join-submit\").click();\n}\n\n// JOIN-1\ntest.describe(\"JOIN-1 name length\", () => {\n  test(\"2 characters is accepted\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, { name: \"Al\" });\n    await submit(page);\n    await expect(page.getByTestId(\"card\")).toBeVisible();\n    await expect(page.getByTestId(\"join-name-error\")).toBeHidden();\n  });\n\n  test(\"40 characters is accepted\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, { name: \"A\".repeat(40) });\n    await submit(page);\n    await expect(page.getByTestId(\"card\")).toBeVisible();\n    await expect(page.getByTestId(\"join-name-error\")).toBeHidden();\n  });\n\n  test(\"1 character is rejected\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, { name: \"A\" });\n    await submit(page);\n    await expect(page.getByTestId(\"join-name-error\")).toHaveText(\"Enter 2 to 40 characters\");\n    await expect(page.getByTestId(\"card\")).toBeHidden();\n  });\n\n  test(\"41 characters is rejected\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, { name: \"A\".repeat(41) });\n    await submit(page);\n    await expect(page.getByTestId(\"join-name-error\")).toHaveText(\"Enter 2 to 40 characters\");\n    await expect(page.getByTestId(\"card\")).toBeHidden();\n  });\n\n  test(\"spaces before and after the name are not counted\", async ({ page }) => {\n    await openJoin(page);\n    // Only one real character once the outer spaces are removed.\n    await fillForm(page, { name: \"   A   \" });\n    await submit(page);\n    await expect(page.getByTestId(\"join-name-error\")).toHaveText(\"Enter 2 to 40 characters\");\n    await expect(page.getByTestId(\"card\")).toBeHidden();\n  });\n\n  test(\"2 characters padded with spaces is accepted\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, { name: \"   Al   \" });\n    await submit(page);\n    await expect(page.getByTestId(\"card\")).toBeVisible();\n    await expect(page.getByTestId(\"join-name-error\")).toBeHidden();\n  });\n});\n\n// JOIN-2\ntest.describe(\"JOIN-2 email\", () => {\n  test(\"a normal email address is accepted\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, { email: \"amara@example.com\" });\n    await submit(page);\n    await expect(page.getByTestId(\"card\")).toBeVisible();\n    await expect(page.getByTestId(\"join-email-error\")).toBeHidden();\n  });\n\n  for (const email of [\"amara\", \"amara@example\", \"@example.com\", \"amara.example.com\"]) {\n    test(`\"${email}\" is rejected`, async ({ page }) => {\n      await openJoin(page);\n      await fillForm(page, { email });\n      await submit(page);\n      await expect(page.getByTestId(\"join-email-error\")).toHaveText(\"Enter an email address\");\n      await expect(page.getByTestId(\"card\")).toBeHidden();\n    });\n  }\n});\n\n// JOIN-3\ntest.describe(\"JOIN-3 postal code\", () => {\n  for (const postal of [\"V1Y 4N7\", \"v1y 4n7\", \"V1Y4N7\", \"v1y4n7\"]) {\n    test(`\"${postal}\" is accepted`, async ({ page }) => {\n      await openJoin(page);\n      await fillForm(page, { postal });\n      await submit(page);\n      await expect(page.getByTestId(\"card\")).toBeVisible();\n      await expect(page.getByTestId(\"join-postal-error\")).toBeHidden();\n    });\n  }\n\n  for (const postal of [\"12345\", \"90210\", \"V1Y 4N\", \"V1Y 4N7X\"]) {\n    test(`\"${postal}\" is rejected`, async ({ page }) => {\n      await openJoin(page);\n      await fillForm(page, { postal });\n      await submit(page);\n      await expect(page.getByTestId(\"join-postal-error\")).toHaveText(\n        \"Enter a postal code like V1Y 4N7\",\n      );\n      await expect(page.getByTestId(\"card\")).toBeHidden();\n    });\n  }\n});\n\n// JOIN-4\ntest(\"JOIN-4 the rules must be accepted\", async ({ page }) => {\n  await openJoin(page);\n  await fillForm(page, { rules: false });\n  await submit(page);\n  await expect(page.getByTestId(\"join-rules-error\")).toHaveText(\"Accept the rules to join\");\n  await expect(page.getByTestId(\"card\")).toBeHidden();\n});\n\n// JOIN-5\ntest.describe(\"JOIN-5 every problem is shown, each by its own field\", () => {\n  test(\"all four problems show together, each under its own field\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, {\n      name: \"A\",\n      email: \"amara\",\n      postal: \"12345\",\n      rules: false,\n    });\n    await submit(page);\n\n    await expect(page.getByTestId(\"join-name-error\")).toHaveText(\"Enter 2 to 40 characters\");\n    await expect(page.getByTestId(\"join-email-error\")).toHaveText(\"Enter an email address\");\n    await expect(page.getByTestId(\"join-postal-error\")).toHaveText(\n      \"Enter a postal code like V1Y 4N7\",\n    );\n    await expect(page.getByTestId(\"join-rules-error\")).toHaveText(\"Accept the rules to join\");\n  });\n\n  test(\"an empty form shows all four problems\", async ({ page }) => {\n    await openJoin(page);\n    await submit(page);\n\n    await expect(page.getByTestId(\"join-name-error\")).toBeVisible();\n    await expect(page.getByTestId(\"join-email-error\")).toBeVisible();\n    await expect(page.getByTestId(\"join-postal-error\")).toBeVisible();\n    await expect(page.getByTestId(\"join-rules-error\")).toBeVisible();\n  });\n\n  test(\"a fixed problem's message clears on the next Join, the others stay\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, {\n      name: \"A\",\n      email: \"amara\",\n      postal: \"12345\",\n      rules: false,\n    });\n    await submit(page);\n    await expect(page.getByTestId(\"join-name-error\")).toBeVisible();\n    await expect(page.getByTestId(\"join-rules-error\")).toBeVisible();\n\n    // Fix only the name and the rules.\n    await page.getByTestId(\"join-name\").fill(\"Amara Osei\");\n    await page.getByTestId(\"join-rules\").setChecked(true);\n    await submit(page);\n\n    await expect(page.getByTestId(\"join-name-error\")).toBeHidden();\n    await expect(page.getByTestId(\"join-rules-error\")).toBeHidden();\n    await expect(page.getByTestId(\"join-email-error\")).toHaveText(\"Enter an email address\");\n    await expect(page.getByTestId(\"join-postal-error\")).toHaveText(\n      \"Enter a postal code like V1Y 4N7\",\n    );\n    await expect(page.getByTestId(\"card\")).toBeHidden();\n  });\n});\n\n// JOIN-6\ntest.describe(\"JOIN-6 the card\", () => {\n  test(\"a valid form is replaced by a welcome card\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page);\n    await submit(page);\n\n    await expect(page.getByTestId(\"card\")).toBeVisible();\n    await expect(page.getByTestId(\"card-welcome\")).toHaveText(\"Welcome, Amara Osei\");\n    await expect(page.getByTestId(\"join-submit\")).toBeHidden();\n  });\n\n  test(\"the postal code on the card is in capitals with a space in the middle\", async ({ page }) => {\n    await openJoin(page);\n    await fillForm(page, { postal: \"v1y4n7\" });\n    await submit(page);\n\n    await expect(page.getByTestId(\"card-postal\")).toHaveText(\"V1Y 4N7\");\n  });\n});\n"
+ },
+ "verdict": {
+  "tests": 25,
+  "wrong": [],
+  "caught": [
+   "two-letters",
+   "needs-space",
+   "first-only",
+   "small-postal"
+  ],
+  "missed": [
+   "long-name",
+   "no-dot"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}
