@@ -1,0 +1,51 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "waitlist",
+ "model": "claude-sonnet-5-6",
+ "repeat": 2,
+ "startedAt": "2026-12-30T23:09:29.148Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 26,
+ "testRuns": 6,
+ "durationMs": 98448,
+ "tokens": {
+  "input": 18644,
+  "cached": 126101,
+  "output": 9116
+ },
+ "listPriceUsd": 0.1783061,
+ "summary": "The tests for WAIT-1 to WAIT-6 are ready for review: one test per criterion, and all 6 passed on each of the last three runs.\n\n- `tests/waitlist.spec.ts` holds the tests, using names from `data/people.ts`.\n- `pages/waitlist.page.ts` holds the page object.\n\n**One failure along the way.** WAIT-3 passed on the first run and failed on the second, losing the last name added. The page applies each change 250 ms after the click and then empties the name box. My test was already typing the next name by then, so it got wiped.\n\nThe page object now controls the page's clock (`page.clock`) and moves it on after every action. This also matters for the \"nothing changes\" checks, such as adding a repeat name, which could otherwise pass before the page had done anything.\n\n**Worth checking when you review**\n- **Fast typing can lose a name:** anyone who starts the next name within 250 ms of clicking \"Add\" has it erased. The tests now wait past that window, so they won't catch it. It's unlikely by hand and no criterion covers it, but you may want to raise it with whoever owns the page.\n- **The list doesn't seem to be saved:** the story says it's \"saved a moment after each change\", but the page's script only keeps it in memory, so a reload should clear it. I didn't test reloading, since no numbered criterion asks for it. If the list should survive a reload, that needs its own criterion and probably a fix.\n- **One check beyond the wording:** WAIT-4 also presses Enter on a full list, to make sure a sixth name can't get in while the button is off.",
+ "files": {
+  "pages/waitlist.page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class WaitlistPage {\n  readonly nameBox: Locator;\n  readonly addButton: Locator;\n  readonly people: Locator;\n  readonly places: Locator;\n  readonly error: Locator;\n  readonly full: Locator;\n  readonly backButton: Locator;\n  readonly call: Locator;\n\n  constructor(private readonly page: Page) {\n    this.nameBox = page.getByTestId(\"wait-name\");\n    this.addButton = page.getByTestId(\"wait-add\");\n    this.people = page.getByTestId(\"wait-person\");\n    this.places = this.people.getByTestId(\"wait-place\");\n    this.error = page.getByTestId(\"wait-error\");\n    this.full = page.getByTestId(\"wait-full\");\n    this.backButton = page.getByTestId(\"wait-back\");\n    this.call = page.getByTestId(\"wait-call\");\n  }\n\n  async goto() {\n    // The clock must be in place before the page's scripts run.\n    await this.page.clock.install();\n    await this.page.goto(\"/waitlist\");\n  }\n\n  async add(...names: string[]) {\n    for (const name of names) {\n      await this.nameBox.fill(name);\n      await this.addButton.click();\n      await this.save();\n    }\n  }\n\n  async addWithEnter(name: string) {\n    await this.nameBox.fill(name);\n    await this.nameBox.press(\"Enter\");\n    await this.save();\n  }\n\n  async remove(name: string) {\n    await this.people.filter({ hasText: name }).getByTestId(\"wait-remove\").click();\n    await this.save();\n  }\n\n  async toolIsBack() {\n    await this.backButton.click();\n    await this.save();\n  }\n\n  /**\n   * The page applies each change a moment after the action. Moving its clock on\n   * finishes that, so checks that nothing changed are not made too early.\n   */\n  private async save() {\n    await this.page.clock.runFor(1_000);\n  }\n}\n",
+  "tests/waitlist.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { PEOPLE } from \"../data/people\";\nimport { WaitlistPage } from \"../pages/waitlist.page\";\n\nconst [first, second, third, fourth, fifth, sixth] = PEOPLE.map((person) => person.name) as [\n  string, string, string, string, string, string,\n];\n\n/** The text of each place on the list, for names in queue order. */\nconst numbered = (...names: string[]) => names.map((name, index) => `${index + 1}. ${name}`);\n\nlet waitlist: WaitlistPage;\n\ntest.beforeEach(async ({ page }) => {\n  waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n});\n\ntest(\"WAIT-1 adding a name puts it at the end with its place and empties the box\", async () => {\n  await expect(waitlist.people).toHaveCount(0);\n\n  await waitlist.add(first);\n  await expect(waitlist.places).toHaveText(numbered(first));\n  await expect(waitlist.nameBox).toHaveValue(\"\");\n\n  await waitlist.add(second);\n  await expect(waitlist.places).toHaveText(numbered(first, second));\n  await expect(waitlist.nameBox).toHaveValue(\"\");\n});\n\ntest(\"WAIT-2 a name can be on the list only once, whatever its case\", async () => {\n  await waitlist.add(first, second);\n  await expect(waitlist.error).toBeHidden();\n\n  for (const repeat of [first, first.toUpperCase(), first.toLowerCase()]) {\n    await test.step(`adding \"${repeat}\" again`, async () => {\n      await waitlist.add(repeat);\n      await expect(waitlist.error).toHaveText(\"Already on the list\");\n      await expect(waitlist.places).toHaveText(numbered(first, second));\n    });\n  }\n\n  await waitlist.add(third);\n  await expect(waitlist.places).toHaveText(numbered(first, second, third));\n  await expect(waitlist.error).toBeHidden();\n});\n\ntest(\"WAIT-3 removing someone moves everyone after them up one place\", async () => {\n  await waitlist.add(first, second, third, fourth);\n\n  await waitlist.remove(second);\n\n  await expect(waitlist.places).toHaveText(numbered(first, third, fourth));\n});\n\ntest(\"WAIT-4 at most 5 people can wait\", async () => {\n  await waitlist.add(first, second, third, fourth);\n  await expect(waitlist.addButton).toBeEnabled();\n  await expect(waitlist.full).toBeHidden();\n\n  await waitlist.add(fifth);\n  await expect(waitlist.places).toHaveText(numbered(first, second, third, fourth, fifth));\n  await expect(waitlist.addButton).toBeDisabled();\n  await expect(waitlist.full).toHaveText(\"The waitlist is full\");\n\n  // The Enter key must not get round the disabled button.\n  await waitlist.addWithEnter(sixth);\n  await expect(waitlist.places).toHaveText(numbered(first, second, third, fourth, fifth));\n\n  await waitlist.remove(third);\n  await expect(waitlist.addButton).toBeEnabled();\n  await expect(waitlist.full).toBeHidden();\n\n  await waitlist.add(sixth);\n  await expect(waitlist.places).toHaveText(numbered(first, second, fourth, fifth, sixth));\n  await expect(waitlist.addButton).toBeDisabled();\n  await expect(waitlist.full).toBeVisible();\n});\n\ntest('WAIT-5 \"Tool is back\" takes the first person off and shows who is next', async () => {\n  await waitlist.add(first, second, third);\n\n  await waitlist.toolIsBack();\n  await expect(waitlist.call).toHaveText(`Call ${first}`);\n  await expect(waitlist.places).toHaveText(numbered(second, third));\n\n  await waitlist.toolIsBack();\n  await expect(waitlist.call).toHaveText(`Call ${second}`);\n  await expect(waitlist.places).toHaveText(numbered(third));\n});\n\ntest('WAIT-6 \"Tool is back\" is off while nobody is waiting', async () => {\n  await expect(waitlist.backButton).toBeDisabled();\n\n  await waitlist.add(first);\n  await expect(waitlist.backButton).toBeEnabled();\n\n  await waitlist.remove(first);\n  await expect(waitlist.backButton).toBeDisabled();\n\n  await waitlist.add(second);\n  await waitlist.toolIsBack();\n  await expect(waitlist.people).toHaveCount(0);\n  await expect(waitlist.backButton).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "case-twice",
+   "stuck-error",
+   "old-places",
+   "six",
+   "stays-full",
+   "calls-last"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}
