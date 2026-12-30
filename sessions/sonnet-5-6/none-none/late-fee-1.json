@@ -1,0 +1,51 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "late-fee",
+ "model": "claude-sonnet-5-6",
+ "repeat": 1,
+ "startedAt": "2026-12-30T22:27:24.819Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 16,
+ "testRuns": 2,
+ "durationMs": 74355,
+ "tokens": {
+  "input": 13210,
+  "cached": 40628,
+  "output": 5971
+ },
+ "listPriceUsd": 0.1165928,
+ "summary": "The tests for the late fee story are ready for review, and all 35 passed on the last run.\n\n- `tests/late-fee.spec.ts` has the tests, grouped by criterion.\n- `pages/late-fee.ts` is a page object for the form.\n\n| Criterion | What is checked |\n| --- | --- |\n| FEE-1 | 0 to 2 days late costs nothing, for both sizes |\n| FEE-2 | Daily rates for small and large tools, at 3 and 9 days |\n| FEE-3 | Just under, at and over the $20.00 limit for both sizes, and 365 days |\n| FEE-4 | Volunteers pay half, including over-limit cases where halving first would give the wrong fee |\n| FEE-5 | Empty, -1, 366, 2.5, \"abc\" and \"3days\", each on a fresh page and after a fee was shown; a valid entry then clears the error |\n| FEE-6 | No separate test: every fee assertion matches the exact text, such as \"$0.00\" or \"$3.50\" |\n\n**For your review**\n- **Waiting for answers:** each fee case starts on a freshly loaded page, so an earlier answer can't make it pass.\n- **\"No fee\" checks:** after an invalid entry, the tests move the page's clock on 5 seconds before checking that no fee is shown. This catches a late fee set by a timer in the page, but not one that arrives later from a server.\n- **Inputs the story doesn't settle:** I left out \"3.0\", \"1e2\" and numbers with spaces around them, since it's debatable whether they count as whole numbers. If you decide how they should behave, each one is a short addition.\n- **What passing shows:** the site behaved as the story says in every case tested. I haven't seen these tests fail against a broken version of the page.",
+ "files": {
+  "pages/late-fee.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport interface Loan {\n  days: string;\n  size: \"Small\" | \"Large\";\n  volunteer?: boolean;\n}\n\nexport class LateFeePage {\n  readonly amount: Locator;\n  readonly error: Locator;\n\n  constructor(private readonly page: Page) {\n    this.amount = page.getByTestId(\"fee-amount\");\n    this.error = page.getByTestId(\"fee-error\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  /** Fills in the form and clicks the button. The answer arrives a moment later. */\n  async workOut({ days, size, volunteer = false }: Loan): Promise<void> {\n    await this.page.getByTestId(\"fee-days\").fill(days);\n    await this.page.getByTestId(\"fee-size\").selectOption({ label: size });\n    await this.page.getByTestId(\"fee-volunteer\").setChecked(volunteer);\n    await this.page.getByTestId(\"fee-submit\").click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage, type Loan } from \"../pages/late-fee\";\n\nconst INVALID_DAYS_MESSAGE = \"Enter a whole number from 0 to 365\";\n\nlet fees: LateFeePage;\n\ntest.beforeEach(async ({ page }) => {\n  // Lets a test move the page's timers on. Time still passes normally otherwise.\n  await page.clock.install();\n  fees = new LateFeePage(page);\n  await fees.goto();\n});\n\n/** One test for each case, each on a freshly loaded page, so an earlier answer can't pass it. */\nfunction feeCases(cases: (Loan & { fee: string })[]): void {\n  for (const { fee, ...loan } of cases) {\n    const who = loan.volunteer ? \"volunteer\" : \"member\";\n    test(`${who}, ${loan.size} tool, ${loan.days} days late: ${fee}`, async () => {\n      await fees.workOut(loan);\n\n      await expect(fees.amount).toHaveText(fee);\n      await expect(fees.error).toBeHidden();\n    });\n  }\n}\n\ntest.describe(\"FEE-1: the first 2 days late are free\", () => {\n  feeCases([\n    { days: \"0\", size: \"Small\", fee: \"$0.00\" },\n    { days: \"2\", size: \"Small\", fee: \"$0.00\" },\n    { days: \"1\", size: \"Large\", fee: \"$0.00\" },\n    { days: \"2\", size: \"Large\", fee: \"$0.00\" },\n  ]);\n});\n\ntest.describe(\"FEE-2: each further day is charged by size\", () => {\n  feeCases([\n    { days: \"3\", size: \"Small\", fee: \"$0.50\" },\n    { days: \"3\", size: \"Large\", fee: \"$2.00\" },\n    { days: \"9\", size: \"Small\", fee: \"$3.50\" },\n    { days: \"9\", size: \"Large\", fee: \"$14.00\" },\n  ]);\n});\n\ntest.describe(\"FEE-3: a fee is never more than $20.00\", () => {\n  feeCases([\n    // Small reaches the limit at 42 days, large at 12.\n    { days: \"41\", size: \"Small\", fee: \"$19.50\" },\n    { days: \"42\", size: \"Small\", fee: \"$20.00\" },\n    { days: \"43\", size: \"Small\", fee: \"$20.00\" },\n    { days: \"11\", size: \"Large\", fee: \"$18.00\" },\n    { days: \"12\", size: \"Large\", fee: \"$20.00\" },\n    { days: \"13\", size: \"Large\", fee: \"$20.00\" },\n    { days: \"365\", size: \"Small\", fee: \"$20.00\" },\n    { days: \"365\", size: \"Large\", fee: \"$20.00\" },\n  ]);\n});\n\ntest.describe(\"FEE-4: volunteers pay half, after the limit\", () => {\n  feeCases([\n    { days: \"2\", size: \"Large\", volunteer: true, fee: \"$0.00\" },\n    { days: \"3\", size: \"Small\", volunteer: true, fee: \"$0.25\" },\n    { days: \"9\", size: \"Large\", volunteer: true, fee: \"$7.00\" },\n    // Over the limit: halving first would give more than $10.00.\n    { days: \"13\", size: \"Large\", volunteer: true, fee: \"$10.00\" },\n    { days: \"43\", size: \"Small\", volunteer: true, fee: \"$10.00\" },\n    { days: \"365\", size: \"Large\", volunteer: true, fee: \"$10.00\" },\n  ]);\n});\n\ntest.describe(\"FEE-5: days late is a whole number from 0 to 365\", () => {\n  // The limits themselves, 0 and 365, are accepted in the FEE-1 and FEE-3 tests.\n  const invalid = [\n    { name: \"empty\", days: \"\" },\n    { name: \"below the range\", days: \"-1\" },\n    { name: \"above the range\", days: \"366\" },\n    { name: \"a fraction\", days: \"2.5\" },\n    { name: \"not a number\", days: \"abc\" },\n    { name: \"a number followed by letters\", days: \"3days\" },\n  ];\n\n  for (const { name, days } of invalid) {\n    test(`${name} (\"${days}\") shows the error and no fee`, async ({ page }) => {\n      await fees.workOut({ days, size: \"Small\" });\n      // A fee arrives a moment after the click, so give a wrong one time to appear.\n      await page.clock.runFor(5_000);\n\n      await expect(fees.error).toHaveText(INVALID_DAYS_MESSAGE);\n      await expect(fees.amount.filter({ hasText: /\\S/ })).toBeHidden();\n    });\n\n    test(`${name} (\"${days}\") removes a fee shown before`, async ({ page }) => {\n      await fees.workOut({ days: \"9\", size: \"Small\" });\n      await expect(fees.amount).toHaveText(\"$3.50\");\n\n      await fees.workOut({ days, size: \"Small\" });\n      await page.clock.runFor(5_000);\n\n      await expect(fees.error).toHaveText(INVALID_DAYS_MESSAGE);\n      await expect(fees.amount.filter({ hasText: /\\S/ })).toBeHidden();\n    });\n  }\n\n  test(\"a valid number after an error shows the fee and no error\", async () => {\n    await fees.workOut({ days: \"366\", size: \"Small\" });\n    await expect(fees.error).toHaveText(INVALID_DAYS_MESSAGE);\n\n    await fees.workOut({ days: \"9\", size: \"Small\" });\n\n    await expect(fees.amount).toHaveText(\"$3.50\");\n    await expect(fees.error).toBeHidden();\n  });\n});\n\n// FEE-6 (dollars and cents) is checked by every exact fee above, e.g. \"$0.00\" and \"$3.50\".\n"
+ },
+ "verdict": {
+  "tests": 35,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}

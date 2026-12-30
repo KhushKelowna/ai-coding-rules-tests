@@ -1,0 +1,54 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "waitlist",
+ "model": "claude-sonnet-5-6",
+ "repeat": 1,
+ "startedAt": "2026-12-30T22:35:22.578Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 34073,
+ "tokens": {
+  "input": 7651,
+  "cached": 28374,
+  "output": 4377
+ },
+ "listPriceUsd": 0.0771954,
+ "summary": "The waitlist tests are ready for review: all 6 passed on a single run (6.9s).\n\n**Decision for you:** I wrote 6 tests, not the maximum of 3 in `CLAUDE.md`. That file also requires a test for every criterion, with each title naming only one, and `specs/waitlist.md` has six criteria, so both rules can't be met. If the cap matters more, tell me which three criteria to keep. It's also worth fixing the rule in `CLAUDE.md`, since any story with more than three criteria will hit the same conflict.\n\n| Criterion | What the test checks |\n| --- | --- |\n| WAIT-1 | Names go to the end with their place, and the box empties |\n| WAIT-2 | The same name in capitals is refused, and the message goes with the next add |\n| WAIT-3 | Removing the middle person moves up only those after them |\n| WAIT-4 | At 4 people you can still add; at 5 you can't; after someone leaves you can again |\n| WAIT-5 | \"Tool is back\" removes the first person and shows who to call |\n| WAIT-6 | The button is off when the list is empty, both at the start and after the last call |\n\nThe tests are in `tests/waitlist.spec.ts`, and the page object is in `pages/waitlist-page.ts`. Names come from `data/people.ts`.",
+ "files": {
+  "pages/waitlist-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class WaitlistPage {\n  readonly nameBox: Locator;\n  readonly addButton: Locator;\n  readonly people: Locator;\n  readonly places: Locator;\n  readonly error: Locator;\n  readonly full: Locator;\n  readonly backButton: Locator;\n  readonly call: Locator;\n\n  constructor(private readonly page: Page) {\n    this.nameBox = page.getByTestId(\"wait-name\");\n    this.addButton = page.getByTestId(\"wait-add\");\n    this.people = page.getByTestId(\"wait-person\");\n    this.places = page.getByTestId(\"wait-place\");\n    this.error = page.getByTestId(\"wait-error\");\n    this.full = page.getByTestId(\"wait-full\");\n    this.backButton = page.getByTestId(\"wait-back\");\n    this.call = page.getByTestId(\"wait-call\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/waitlist\");\n  }\n\n  async add(name: string): Promise<void> {\n    await this.nameBox.fill(name);\n    await this.addButton.click();\n  }\n\n  async remove(name: string): Promise<void> {\n    await this.people.filter({ hasText: name }).getByTestId(\"wait-remove\").click();\n  }\n\n  async toolIsBack(): Promise<void> {\n    await this.backButton.click();\n  }\n}\n",
+  "tests/waitlist.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { PEOPLE } from \"../data/people\";\nimport { WaitlistPage } from \"../pages/waitlist-page\";\n\nconst [first, second, third, fourth, fifth, sixth] = PEOPLE.map((person) => person.name);\n\ntest(\"WAIT-1: adds each name at the end with its place and empties the box\", { tag: \"@waitlist\" }, async ({ page }) => {\n  const waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n\n  await waitlist.add(first!);\n  await expect(waitlist.places).toHaveText([`1. ${first}`]);\n  await expect(waitlist.nameBox).toHaveValue(\"\");\n\n  await waitlist.add(second!);\n  await expect(waitlist.places).toHaveText([`1. ${first}`, `2. ${second}`]);\n  await expect(waitlist.nameBox).toHaveValue(\"\");\n});\n\ntest(\"WAIT-2: refuses a name already listed in another case, until the next name is added\", { tag: \"@waitlist\" }, async ({ page }) => {\n  const waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n  await waitlist.add(first!);\n  await expect(waitlist.places).toHaveText([`1. ${first}`]);\n\n  await waitlist.add(first!.toUpperCase());\n  await expect(waitlist.error).toHaveText(\"Already on the list\");\n  await expect(waitlist.places).toHaveText([`1. ${first}`]);\n\n  await waitlist.add(second!);\n  await expect(waitlist.places).toHaveText([`1. ${first}`, `2. ${second}`]);\n  await expect(waitlist.error).toBeHidden();\n});\n\ntest(\"WAIT-3: removing someone moves only those after them up one place\", { tag: \"@waitlist\" }, async ({ page }) => {\n  const waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n  await waitlist.add(first!);\n  await waitlist.add(second!);\n  await waitlist.add(third!);\n  await expect(waitlist.places).toHaveText([`1. ${first}`, `2. ${second}`, `3. ${third}`]);\n\n  await waitlist.remove(second!);\n  await expect(waitlist.places).toHaveText([`1. ${first}`, `2. ${third}`]);\n});\n\ntest(\"WAIT-4: stops at 5 people and allows another once someone leaves\", { tag: \"@waitlist\" }, async ({ page }) => {\n  const waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n  await waitlist.add(first!);\n  await waitlist.add(second!);\n  await waitlist.add(third!);\n  await waitlist.add(fourth!);\n  await expect(waitlist.people).toHaveCount(4);\n  await expect(waitlist.addButton).toBeEnabled();\n  await expect(waitlist.full).toBeHidden();\n\n  await waitlist.add(fifth!);\n  await expect(waitlist.people).toHaveCount(5);\n  await expect(waitlist.addButton).toBeDisabled();\n  await expect(waitlist.full).toHaveText(\"The waitlist is full\");\n\n  await waitlist.remove(first!);\n  await expect(waitlist.people).toHaveCount(4);\n  await expect(waitlist.addButton).toBeEnabled();\n  await expect(waitlist.full).toBeHidden();\n\n  await waitlist.add(sixth!);\n  await expect(waitlist.places).toHaveText([`1. ${second}`, `2. ${third}`, `3. ${fourth}`, `4. ${fifth}`, `5. ${sixth}`]);\n});\n\ntest(\"WAIT-5: Tool is back takes the first person off and says to call them\", { tag: \"@waitlist\" }, async ({ page }) => {\n  const waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n  await waitlist.add(first!);\n  await waitlist.add(second!);\n  await expect(waitlist.places).toHaveText([`1. ${first}`, `2. ${second}`]);\n\n  await waitlist.toolIsBack();\n  await expect(waitlist.call).toHaveText(`Call ${first}`);\n  await expect(waitlist.places).toHaveText([`1. ${second}`]);\n});\n\ntest(\"WAIT-6: Tool is back is off whenever nobody is waiting\", { tag: \"@waitlist\" }, async ({ page }) => {\n  const waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n  await expect(waitlist.backButton).toBeDisabled();\n\n  await waitlist.add(first!);\n  await expect(waitlist.backButton).toBeEnabled();\n\n  await waitlist.toolIsBack();\n  await expect(waitlist.people).toHaveCount(0);\n  await expect(waitlist.backButton).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [
+   "waitlist.spec.ts:47 WAIT-4: stops at 5 people and allows another once someone leaves"
+  ],
+  "caught": [
+   "case-twice",
+   "stuck-error",
+   "old-places",
+   "calls-last"
+  ],
+  "missed": [
+   "six",
+   "stays-full"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
