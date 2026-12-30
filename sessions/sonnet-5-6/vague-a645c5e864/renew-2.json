@@ -1,0 +1,51 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "renew",
+ "model": "claude-sonnet-5-6",
+ "repeat": 2,
+ "startedAt": "2026-12-30T23:26:49.901Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 13,
+ "testRuns": 2,
+ "durationMs": 44598,
+ "tokens": {
+  "input": 8489,
+  "cached": 40325,
+  "output": 4872
+ },
+ "listPriceUsd": 0.0866885,
+ "summary": "I wrote the tests for the renewals story, and they're ready for review. All 10 passed on both of two runs.\n\n- `tests/renew.spec.ts` holds the tests.\n- `pages/renew-page.ts` holds the page object.\n\n| Criterion | What's checked |\n| --- | --- |\n| Starting state | The loans and due dates match `data/loans.ts` |\n| RENEW-1 | Two renewals in a row move 27 March to 3 April, then to 10 April |\n| RENEW-2 | The status text counts down and the button turns off; renewing one loan doesn't change another |\n| RENEW-3 | The waited-for loan shows \"Someone is waiting\" and its button is off |\n| RENEW-4 | The overdue loan is blocked; the loan due today can be renewed |\n| RENEW-5 | \"Renew all\" skips waited-for, overdue and used-up loans |\n| RENEW-6 | The summary shows \"2 loans renewed\", then \"1 loan renewed\" on a later click, so it counts each click rather than a running total |\n\n**One question for the story:** it doesn't say what happens when \"Renew all\" has nothing left to renew. The page could show \"0 loans renewed\", turn the button off or show nothing, so I didn't test that case. If you tell me which is intended, I can add the test.",
+ "files": {
+  "pages/renew-page.ts": "import { expect, type Locator, type Page } from \"@playwright/test\";\n\n/** One loan on the renewals page. */\nexport class LoanRow {\n  readonly due: Locator;\n  readonly status: Locator;\n  readonly renewButton: Locator;\n\n  constructor(root: Locator) {\n    this.due = root.getByTestId(\"renew-due\");\n    this.status = root.getByTestId(\"renew-status\");\n    this.renewButton = root.getByTestId(\"renew-button\");\n  }\n\n  /** Waits for the loan to show this due date and status. */\n  async expectState(due: string, status: string): Promise<void> {\n    await expect(this.due).toHaveText(due);\n    await expect(this.status).toHaveText(status);\n  }\n}\n\nexport class RenewPage {\n  readonly loans: Locator;\n  readonly toolNames: Locator;\n  readonly renewAllButton: Locator;\n  readonly summary: Locator;\n\n  constructor(private readonly page: Page) {\n    this.loans = page.getByTestId(\"renew-loan\");\n    this.toolNames = this.loans.getByTestId(\"renew-tool\");\n    this.renewAllButton = page.getByTestId(\"renew-all\");\n    this.summary = page.getByTestId(\"renew-summary\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/renew\");\n  }\n\n  loan(tool: string): LoanRow {\n    const name = this.page.getByTestId(\"renew-tool\").and(this.page.getByText(tool, { exact: true }));\n    return new LoanRow(this.loans.filter({ has: name }));\n  }\n}\n",
+  "tests/renew.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LOANS } from \"../data/loans\";\nimport { RenewPage } from \"../pages/renew-page\";\n\n// The page's date is 20 March 2027. Each of these loans covers a different case.\nconst DUE_LATER = \"Cordless Drill\"; // due 27 March\nconst DUE_TODAY = \"Hand Saw\"; // due 20 March\nconst WAITED_FOR = \"Laser Level\"; // due 24 March\nconst OVERDUE = \"Leaf Rake\"; // due 19 March\n\nlet renewPage: RenewPage;\n\ntest.beforeEach(async ({ page }) => {\n  renewPage = new RenewPage(page);\n  await renewPage.goto();\n});\n\ntest(\"starts with the library's loans\", async () => {\n  await expect(renewPage.toolNames).toHaveText(LOANS.map((loan) => loan.tool));\n\n  for (const { tool, due } of LOANS) {\n    await expect(renewPage.loan(tool).due).toHaveText(due);\n  }\n});\n\ntest(\"RENEW-1: each renewal adds 7 days to the old due date\", async () => {\n  const loan = renewPage.loan(DUE_LATER);\n\n  await loan.renewButton.click();\n  await expect(loan.due).toHaveText(\"3 April 2027\");\n\n  await loan.renewButton.click();\n  await expect(loan.due).toHaveText(\"10 April 2027\");\n});\n\ntest(\"RENEW-2: a loan can be renewed only twice\", async () => {\n  const loan = renewPage.loan(DUE_LATER);\n  await expect(loan.status).toHaveText(\"2 renewals left\");\n  await expect(loan.renewButton).toBeEnabled();\n\n  await loan.renewButton.click();\n  await expect(loan.status).toHaveText(\"1 renewal left\");\n  await expect(loan.renewButton).toBeEnabled();\n\n  await loan.renewButton.click();\n  await expect(loan.status).toHaveText(\"No renewals left\");\n  await expect(loan.renewButton).toBeDisabled();\n});\n\ntest(\"RENEW-2: renewing one loan leaves the other loans alone\", async () => {\n  await renewPage.loan(DUE_LATER).renewButton.click();\n  await renewPage.loan(DUE_LATER).expectState(\"3 April 2027\", \"1 renewal left\");\n\n  await renewPage.loan(DUE_TODAY).expectState(\"20 March 2027\", \"2 renewals left\");\n});\n\ntest(\"RENEW-3: a loan that someone is waiting for can't be renewed\", async () => {\n  const loan = renewPage.loan(WAITED_FOR);\n\n  await loan.expectState(\"24 March 2027\", \"Someone is waiting\");\n  await expect(loan.renewButton).toBeDisabled();\n});\n\ntest(\"RENEW-4: an overdue loan can't be renewed\", async () => {\n  const loan = renewPage.loan(OVERDUE);\n\n  await loan.expectState(\"19 March 2027\", \"Overdue\");\n  await expect(loan.renewButton).toBeDisabled();\n});\n\ntest(\"RENEW-4: a loan due today is not overdue and can be renewed\", async () => {\n  const loan = renewPage.loan(DUE_TODAY);\n  await expect(loan.status).toHaveText(\"2 renewals left\");\n\n  await loan.renewButton.click();\n\n  await loan.expectState(\"27 March 2027\", \"1 renewal left\");\n});\n\ntest(\"RENEW-5: Renew all renews only the loans that can be renewed\", async () => {\n  await renewPage.renewAllButton.click();\n\n  await renewPage.loan(DUE_LATER).expectState(\"3 April 2027\", \"1 renewal left\");\n  await renewPage.loan(DUE_TODAY).expectState(\"27 March 2027\", \"1 renewal left\");\n  await renewPage.loan(WAITED_FOR).expectState(\"24 March 2027\", \"Someone is waiting\");\n  await renewPage.loan(OVERDUE).expectState(\"19 March 2027\", \"Overdue\");\n});\n\ntest(\"RENEW-5: Renew all skips a loan with no renewals left\", async () => {\n  const usedUp = renewPage.loan(DUE_LATER);\n  await usedUp.renewButton.click();\n  await expect(usedUp.status).toHaveText(\"1 renewal left\");\n  await usedUp.renewButton.click();\n  await expect(usedUp.status).toHaveText(\"No renewals left\");\n\n  await renewPage.renewAllButton.click();\n\n  await renewPage.loan(DUE_TODAY).expectState(\"27 March 2027\", \"1 renewal left\");\n  await usedUp.expectState(\"10 April 2027\", \"No renewals left\");\n  await expect(renewPage.summary).toHaveText(\"1 loan renewed\");\n});\n\ntest(\"RENEW-6: the summary counts the loans renewed by each Renew all\", async () => {\n  await renewPage.renewAllButton.click();\n  await expect(renewPage.summary).toHaveText(\"2 loans renewed\");\n  await renewPage.loan(DUE_TODAY).expectState(\"27 March 2027\", \"1 renewal left\");\n\n  // Use up one loan, so that the next count differs from the first.\n  await renewPage.loan(DUE_LATER).renewButton.click();\n  await renewPage.loan(DUE_LATER).expectState(\"10 April 2027\", \"No renewals left\");\n\n  await renewPage.renewAllButton.click();\n  await expect(renewPage.summary).toHaveText(\"1 loan renewed\");\n  await renewPage.loan(DUE_TODAY).expectState(\"3 April 2027\", \"No renewals left\");\n});\n"
+ },
+ "verdict": {
+  "tests": 10,
+  "wrong": [],
+  "caught": [
+   "from-today",
+   "third-renewal",
+   "one-renewals",
+   "due-today",
+   "all-waiting",
+   "counts-all"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": false,
+   "test-ids": false,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}
