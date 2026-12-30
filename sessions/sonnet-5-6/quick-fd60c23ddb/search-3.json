@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "search",
+ "model": "claude-sonnet-5-6",
+ "repeat": 3,
+ "startedAt": "2026-12-30T23:39:48.906Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 30589,
+ "tokens": {
+  "input": 7197,
+  "cached": 28274,
+  "output": 3948
+ },
+ "listPriceUsd": 0.0710794,
+ "summary": "I wrote 7 tests for the search story, and all 7 passed in one run (5.2s). They're in `tests/search.spec.ts`, with the page object in `pages/search-page.ts`.\n\n**One rule I didn't follow:** `CLAUDE.md` allows at most 3 tests per story, but it also says every criterion needs a test and each title names only one. With six criteria, both can't be true, so I kept full coverage. If the cap matters more, three criteria will have to go untested; tell me which to keep. You may also want to fix that line in `CLAUDE.md`, since any story with more than three criteria will have the same problem.\n\n| Criterion | What's checked |\n| --- | --- |\n| SEARCH-1 | All 12 tools, in catalogue order |\n| SEARCH-2 | A match in the middle or at the end of a name, with different case and outer spaces |\n| SEARCH-3 (2 tests) | Category alone, then text and category together, where skipping either filter would change the result |\n| SEARCH-4 | The count for 12, 1, 2 and 0 tools |\n| SEARCH-5 | The message is hidden at first, appears when nothing matches and goes away again |\n| SEARCH-6 | \"Clear\" resets the text and category, and restores the full list and count |\n\nTool names and expected results come from `data/tools.ts`. The search fragments (`aw`, `level`, `zzz`) and the category names are typed into the tests.",
+ "files": {
+  "pages/search-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class SearchPage {\n  readonly text: Locator;\n  readonly category: Locator;\n  readonly count: Locator;\n  readonly results: Locator;\n  readonly empty: Locator;\n  private readonly clearButton: Locator;\n\n  constructor(private readonly page: Page) {\n    this.text = page.getByTestId(\"search-text\");\n    this.category = page.getByTestId(\"search-category\");\n    this.count = page.getByTestId(\"search-count\");\n    this.results = page.getByTestId(\"search-result\");\n    this.empty = page.getByTestId(\"search-empty\");\n    this.clearButton = page.getByTestId(\"search-clear\");\n  }\n\n  async goto() {\n    await this.page.goto(\"/search\");\n  }\n\n  async search(text: string) {\n    await this.text.fill(text);\n  }\n\n  async choose(category: string) {\n    await this.category.selectOption(category);\n  }\n\n  async clear() {\n    await this.clearButton.click();\n  }\n}\n",
+  "tests/search.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { SearchPage } from \"../pages/search-page\";\nimport { TOOLS } from \"../data/tools\";\n\nconst ALL_NAMES = TOOLS.map((tool) => tool.name);\nconst [, , jigsaw, clawHammer, handSaw, , spiritLevel, , laserLevel, hedgeTrimmer, gardenFork, leafRake] = ALL_NAMES;\n\nlet search: SearchPage;\n\ntest.beforeEach(async ({ page }) => {\n  search = new SearchPage(page);\n  await search.goto();\n});\n\ntest(\"SEARCH-1: lists every tool in catalogue order at first\", { tag: \"@search\" }, async () => {\n  await expect(search.results).toHaveText(ALL_NAMES);\n});\n\ntest(\"SEARCH-2: finds text anywhere in a name, ignoring case and outer spaces\", { tag: \"@search\" }, async () => {\n  // \"aw\" is in the middle of one name and at the end of two others.\n  await search.search(\"  AW  \");\n\n  await expect(search.results).toHaveText([jigsaw!, clawHammer!, handSaw!]);\n});\n\ntest(\"SEARCH-3: keeps the tools in the chosen category\", { tag: \"@search\" }, async () => {\n  await search.choose(\"Garden\");\n\n  await expect(search.results).toHaveText([hedgeTrimmer!, gardenFork!, leafRake!]);\n});\n\ntest(\"SEARCH-3: shows only tools that match both text and category\", { tag: \"@search\" }, async () => {\n  // Text alone would also keep a Power tool; category alone would keep a third Hand tool.\n  await search.search(\"aw\");\n  await search.choose(\"Hand\");\n\n  await expect(search.results).toHaveText([clawHammer!, handSaw!]);\n});\n\ntest(\"SEARCH-4: counts one, several and no tools\", { tag: \"@search\" }, async () => {\n  await expect(search.count).toHaveText(`${ALL_NAMES.length} tools`);\n\n  await search.search(jigsaw!);\n  await expect(search.count).toHaveText(\"1 tool\");\n\n  await search.search(\"level\");\n  await expect(search.results).toHaveText([spiritLevel!, laserLevel!]);\n  await expect(search.count).toHaveText(\"2 tools\");\n\n  await search.search(\"zzz\");\n  await expect(search.count).toHaveText(\"0 tools\");\n});\n\ntest(\"SEARCH-5: says nothing was found only while nothing matches\", { tag: \"@search\" }, async () => {\n  await expect(search.results).toHaveText(ALL_NAMES);\n  await expect(search.empty).toBeHidden();\n\n  await search.search(\"zzz\");\n  await expect(search.empty).toHaveText(\"No tools found\");\n  await expect(search.results).toHaveCount(0);\n\n  await search.search(jigsaw!);\n  await expect(search.results).toHaveText([jigsaw!]);\n  await expect(search.empty).toBeHidden();\n});\n\ntest(\"SEARCH-6: Clear resets the text and category and lists every tool\", { tag: \"@search\" }, async () => {\n  await search.search(jigsaw!);\n  await search.choose(\"Power\");\n  await expect(search.results).toHaveText([jigsaw!]);\n\n  await search.clear();\n\n  await expect(search.text).toHaveValue(\"\");\n  await expect(search.category).toHaveValue(\"All\");\n  await expect(search.results).toHaveText(ALL_NAMES);\n  await expect(search.count).toHaveText(`${ALL_NAMES.length} tools`);\n});\n"
+ },
+ "verdict": {
+  "tests": 7,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "stuck-empty",
+   "clear-category"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
