@@ -27,6 +27,7 @@ jobs:
       - run: npm test
       # REQ-CHECK-005: the reference suites must catch every planted bug.
       - run: npm run validate
+      - run: npm run site
 
   # REQ-GATE: rules that make the agent's work worse can't be merged. Reads saved sessions only.
   rules:
