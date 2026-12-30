@@ -16,7 +16,8 @@ describe("a whole session, with a stand-in for Claude Code", () => {
     expect(ran.session.testRuns).toBe(1);
     expect(Object.keys(ran.session.files)).toEqual(["pages/search-page.ts", "tests/search.spec.ts"]);
     expect(ran.session.verdict).toMatchObject({ tests: 6, wrong: [], missed: [], falseAlarms: { slow: [], restyled: [] } });
-  });
+    // The whole suite is judged three times (REQ-CHECK-007), which passes a minute on a small CI machine.
+  }, 240_000);
 
   it("REQ-RUN-004: a session stopped by a limit is not a result", async () => {
     vi.stubEnv("FAKE_LIMIT", "1");
