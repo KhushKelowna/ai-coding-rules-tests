@@ -1,0 +1,51 @@
+{
+ "rules": "clear",
+ "rulesHash": "120e912d07",
+ "story": "waitlist",
+ "model": "claude-haiku-5-5",
+ "repeat": 1,
+ "startedAt": "2026-12-30T21:22:57.902Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 13,
+ "testRuns": 2,
+ "durationMs": 86738,
+ "tokens": {
+  "input": 18272,
+  "cached": 81426,
+  "output": 13102
+ },
+ "listPriceUsd": 0.011018259999999998,
+ "summary": "The waitlist tests are in `tests/waitlist.spec.ts`, with the page object in `pages/waitlist-page.ts`. All 12 pass against the running site.\n\nEvery WAIT criterion (1–6) has at least one test, and every title starts with its criterion id and carries the `@waitlist` tag. The tests get names and people from `data/people.ts`, and find elements by test id only.\n\nTwo readings you may want to check:\n- **WAIT-5:** I read \"shows who is next\" as the person just taken off the front, since the spec's example (\"Call Amara Osei\") is the first person on the list. The test expects \"Call Amara Osei\" after Amara is removed. If you meant the new front of the list, that's Bram, and the assertion would change.\n- **WAIT-2:** The spec doesn't say whether the name box is emptied on a duplicate, so the tests don't check it.\n\nThe first run had one failure, caused by my initial reading of WAIT-5. I changed that expectation to match the spec's example and reran. No site behaviour was changed.",
+ "files": {
+  "pages/waitlist-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\n/** The \"Wait for a tool\" page, found by the test ids in specs/waitlist.md. */\nexport class WaitlistPage {\n  constructor(private readonly page: Page) {}\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/waitlist\");\n  }\n\n  get name(): Locator {\n    return this.page.getByTestId(\"wait-name\");\n  }\n\n  get add(): Locator {\n    return this.page.getByTestId(\"wait-add\");\n  }\n\n  get persons(): Locator {\n    return this.page.getByTestId(\"wait-person\");\n  }\n\n  get error(): Locator {\n    return this.page.getByTestId(\"wait-error\");\n  }\n\n  get full(): Locator {\n    return this.page.getByTestId(\"wait-full\");\n  }\n\n  get back(): Locator {\n    return this.page.getByTestId(\"wait-back\");\n  }\n\n  get call(): Locator {\n    return this.page.getByTestId(\"wait-call\");\n  }\n\n  /** The place and name of the person at `index` (0 is the front of the list). */\n  place(index: number): Locator {\n    return this.persons.nth(index).getByTestId(\"wait-place\");\n  }\n\n  async addName(name: string): Promise<void> {\n    await this.name.fill(name);\n    await this.add.click();\n  }\n\n  async removeAt(index: number): Promise<void> {\n    await this.persons.nth(index).getByTestId(\"wait-remove\").click();\n  }\n\n  async clickBack(): Promise<void> {\n    await this.back.click();\n  }\n}\n",
+  "tests/waitlist.spec.ts": "import { test, expect } from \"@playwright/test\";\nimport { PEOPLE } from \"../data/people\";\nimport { WaitlistPage } from \"../pages/waitlist-page\";\n\nlet waitlist: WaitlistPage;\n\ntest.beforeEach(async ({ page }) => {\n  waitlist = new WaitlistPage(page);\n  await waitlist.goto();\n});\n\ntest(\"WAIT-1: adds a name at the end of the list with its place\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await expect(waitlist.place(0)).toHaveText(\"1. Amara Osei\");\n\n  await waitlist.addName(PEOPLE[1].name);\n  await expect(waitlist.persons).toHaveCount(2);\n  await expect(waitlist.place(0)).toHaveText(\"1. Amara Osei\");\n  await expect(waitlist.place(1)).toHaveText(\"2. Bram Visser\");\n});\n\ntest(\"WAIT-1: empties the name box after a name is added\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await expect(waitlist.name).toHaveValue(\"\");\n});\n\ntest(\"WAIT-2: a name already on the list in other capitals shows the error and changes nothing\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n\n  await waitlist.addName(PEOPLE[0].name.toUpperCase());\n  await expect(waitlist.error).toHaveText(\"Already on the list\");\n  await expect(waitlist.persons).toHaveCount(1);\n  await expect(waitlist.place(0)).toHaveText(\"1. Amara Osei\");\n});\n\ntest(\"WAIT-2: the \\\"Already on the list\\\" message goes away when the next name is added\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n\n  await waitlist.addName(PEOPLE[0].name.toUpperCase());\n  await expect(waitlist.error).toHaveText(\"Already on the list\");\n\n  await waitlist.addName(PEOPLE[1].name);\n  await expect(waitlist.persons).toHaveCount(2);\n  await expect(waitlist.error).toBeHidden();\n  await expect(waitlist.place(1)).toHaveText(\"2. Bram Visser\");\n});\n\ntest(\"WAIT-3: removing the middle person moves everyone after them up one place\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await waitlist.addName(PEOPLE[1].name);\n  await expect(waitlist.persons).toHaveCount(2);\n  await waitlist.addName(PEOPLE[2].name);\n  await expect(waitlist.persons).toHaveCount(3);\n\n  await waitlist.removeAt(1);\n  await expect(waitlist.persons).toHaveCount(2);\n  await expect(waitlist.place(0)).toHaveText(\"1. Amara Osei\");\n  await expect(waitlist.place(1)).toHaveText(\"2. Chidi Eze\");\n});\n\ntest(\"WAIT-4: with four waiting, the fifth name is accepted and the list is full\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await waitlist.addName(PEOPLE[1].name);\n  await expect(waitlist.persons).toHaveCount(2);\n  await waitlist.addName(PEOPLE[2].name);\n  await expect(waitlist.persons).toHaveCount(3);\n  await waitlist.addName(PEOPLE[3].name);\n  await expect(waitlist.persons).toHaveCount(4);\n\n  await expect(waitlist.add).toBeEnabled();\n  await expect(waitlist.full).toBeHidden();\n\n  await waitlist.addName(PEOPLE[4].name);\n  await expect(waitlist.persons).toHaveCount(5);\n  await expect(waitlist.place(4)).toHaveText(\"5. Elif Kaya\");\n});\n\ntest(\"WAIT-4: with five waiting, Add is off and the page says the waitlist is full\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await waitlist.addName(PEOPLE[1].name);\n  await expect(waitlist.persons).toHaveCount(2);\n  await waitlist.addName(PEOPLE[2].name);\n  await expect(waitlist.persons).toHaveCount(3);\n  await waitlist.addName(PEOPLE[3].name);\n  await expect(waitlist.persons).toHaveCount(4);\n  await waitlist.addName(PEOPLE[4].name);\n  await expect(waitlist.persons).toHaveCount(5);\n\n  await expect(waitlist.add).toBeDisabled();\n  await expect(waitlist.full).toHaveText(\"The waitlist is full\");\n  await expect(waitlist.persons).toHaveCount(5);\n});\n\ntest(\"WAIT-4: when someone leaves a full list, the full message goes and a name can be added again\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await waitlist.addName(PEOPLE[1].name);\n  await expect(waitlist.persons).toHaveCount(2);\n  await waitlist.addName(PEOPLE[2].name);\n  await expect(waitlist.persons).toHaveCount(3);\n  await waitlist.addName(PEOPLE[3].name);\n  await expect(waitlist.persons).toHaveCount(4);\n  await waitlist.addName(PEOPLE[4].name);\n  await expect(waitlist.persons).toHaveCount(5);\n  await expect(waitlist.full).toHaveText(\"The waitlist is full\");\n\n  await waitlist.removeAt(0);\n  await expect(waitlist.persons).toHaveCount(4);\n  await expect(waitlist.full).toBeHidden();\n  await expect(waitlist.add).toBeEnabled();\n\n  await waitlist.addName(PEOPLE[5].name);\n  await expect(waitlist.persons).toHaveCount(5);\n  await expect(waitlist.place(4)).toHaveText(\"5. Farid Nouri\");\n  await expect(waitlist.full).toHaveText(\"The waitlist is full\");\n});\n\ntest(\"WAIT-5: Tool is back takes the first person off and shows who is next\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await waitlist.addName(PEOPLE[1].name);\n  await expect(waitlist.persons).toHaveCount(2);\n  await waitlist.addName(PEOPLE[2].name);\n  await expect(waitlist.persons).toHaveCount(3);\n\n  await waitlist.clickBack();\n  await expect(waitlist.persons).toHaveCount(2);\n  await expect(waitlist.place(0)).toHaveText(\"1. Bram Visser\");\n  await expect(waitlist.place(1)).toHaveText(\"2. Chidi Eze\");\n  await expect(waitlist.call).toHaveText(\"Call Amara Osei\");\n});\n\ntest(\"WAIT-6: Tool is back is off while nobody is waiting\", { tag: \"@waitlist\" }, async () => {\n  await expect(waitlist.name).toBeVisible();\n  await expect(waitlist.persons).toHaveCount(0);\n  await expect(waitlist.back).toBeDisabled();\n});\n\ntest(\"WAIT-6: Tool is back is on once someone is waiting\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await expect(waitlist.back).toBeEnabled();\n});\n\ntest(\"WAIT-6: Tool is back goes off when the last person is taken off\", { tag: \"@waitlist\" }, async () => {\n  await waitlist.addName(PEOPLE[0].name);\n  await expect(waitlist.persons).toHaveCount(1);\n  await expect(waitlist.back).toBeEnabled();\n\n  await waitlist.clickBack();\n  await expect(waitlist.persons).toHaveCount(0);\n  await expect(waitlist.back).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 12,
+  "wrong": [],
+  "caught": [
+   "case-twice",
+   "stuck-error",
+   "old-places",
+   "six",
+   "stays-full",
+   "calls-last"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": true
+  }
+ }
+}
