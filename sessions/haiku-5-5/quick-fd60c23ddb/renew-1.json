@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "renew",
+ "model": "claude-haiku-5-5",
+ "repeat": 1,
+ "startedAt": "2026-12-30T21:32:59.358Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 40171,
+ "tokens": {
+  "input": 11444,
+  "cached": 75713,
+  "output": 8451
+ },
+ "listPriceUsd": 0.00727003,
+ "summary": "The renewals tests are in `tests/renew.spec.ts`, with a page object in `pages/renew-page.ts`. All 6 pass against the running site.\n\nThe house rules conflict here. The story has six criteria, and the rules ask for at most 3 tests per story while also requiring every criterion to have a test, with one criterion per title. I wrote one test per criterion, so there are 6. If you want 3, the tests would need to cover two criteria each, and the titles could only name one of them.\n\n- **RENEW-1:** Cordless Drill (due 27 March) renews to 3 April 2027, which is 7 days from the old due date, not from today. Hand Saw's date is unchanged.\n- **RENEW-2:** Two renewals, then \"No renewals left\" with the button disabled.\n- **RENEW-3:** Laser Level shows \"Someone is waiting\" with the button disabled. Cordless Drill's button stays enabled.\n- **RENEW-4:** Leaf Rake (due 19 March) shows \"Overdue\" and is disabled. Hand Saw (due 20 March, today) is not overdue and is enabled.\n- **RENEW-5:** \"Renew all\" changes Cordless Drill and Hand Saw. Laser Level and Leaf Rake keep their status and due dates. The status checks run before the unchanged checks, so the site has saved first.\n- **RENEW-6:** \"Renew all\" shows \"2 loans renewed\". The spec's \"1 loan renewed\" wording has no test, since it needs a different starting state.\n\nChoices I made:\n- Tool names and due dates for the starting state come from `data/loans.ts`. The expected new due dates (\"3 April 2027\", \"27 March 2027\") and the summary text are typed in the tests.\n- The page object finds loans by their position in `data/loans.ts`, using `getByTestId` only.\n- I did not test that the \"Renew all\" summary goes away, because the spec doesn't say when it should.",
+ "files": {
+  "pages/renew-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\n/** The renewals page. Loans are found by their position, in the order of data/loans.ts. */\nexport class RenewPage {\n  constructor(private readonly page: Page) {}\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/renew\");\n  }\n\n  loan(index: number): Locator {\n    return this.page.getByTestId(\"renew-loan\").nth(index);\n  }\n\n  tool(index: number): Locator {\n    return this.loan(index).getByTestId(\"renew-tool\");\n  }\n\n  due(index: number): Locator {\n    return this.loan(index).getByTestId(\"renew-due\");\n  }\n\n  status(index: number): Locator {\n    return this.loan(index).getByTestId(\"renew-status\");\n  }\n\n  renewButton(index: number): Locator {\n    return this.loan(index).getByTestId(\"renew-button\");\n  }\n\n  renewAllButton(): Locator {\n    return this.page.getByTestId(\"renew-all\");\n  }\n\n  summary(): Locator {\n    return this.page.getByTestId(\"renew-summary\");\n  }\n\n  async clickRenew(index: number): Promise<void> {\n    await this.renewButton(index).click();\n  }\n\n  async clickRenewAll(): Promise<void> {\n    await this.renewAllButton().click();\n  }\n}\n",
+  "tests/renew.spec.ts": "import { test, expect } from \"@playwright/test\";\nimport { LOANS } from \"../data/loans\";\nimport { RenewPage } from \"../pages/renew-page\";\n\n// Positions of the loans in data/loans.ts.\nconst DRILL = 0; // due 27 March 2027, no one waiting\nconst HAND_SAW = 1; // due 20 March 2027, the page's date\nconst LASER = 2; // due 24 March 2027, someone waiting\nconst RAKE = 3; // due 19 March 2027, overdue\n\ntest(\"RENEW-1: moves the due date 7 days on from the old due date, not from today\", { tag: \"@renew\" }, async ({ page }) => {\n  const renew = new RenewPage(page);\n  await renew.open();\n  await expect(renew.tool(DRILL)).toHaveText(LOANS[DRILL].tool);\n  await expect(renew.due(DRILL)).toHaveText(LOANS[DRILL].due);\n\n  await renew.clickRenew(DRILL);\n\n  await expect(renew.due(DRILL)).toHaveText(\"3 April 2027\");\n  await expect(renew.due(HAND_SAW)).toHaveText(LOANS[HAND_SAW].due);\n});\n\ntest(\"RENEW-2: allows 2 renewals, then the button is off\", { tag: \"@renew\" }, async ({ page }) => {\n  const renew = new RenewPage(page);\n  await renew.open();\n  await expect(renew.status(DRILL)).toHaveText(\"2 renewals left\");\n\n  await renew.clickRenew(DRILL);\n  await expect(renew.status(DRILL)).toHaveText(\"1 renewal left\");\n\n  await renew.clickRenew(DRILL);\n  await expect(renew.status(DRILL)).toHaveText(\"No renewals left\");\n  await expect(renew.renewButton(DRILL)).toBeDisabled();\n});\n\ntest(\"RENEW-3: a loan someone is waiting for can't be renewed\", { tag: \"@renew\" }, async ({ page }) => {\n  const renew = new RenewPage(page);\n  await renew.open();\n  await expect(renew.status(LASER)).toHaveText(\"Someone is waiting\");\n  await expect(renew.renewButton(LASER)).toBeDisabled();\n\n  await expect(renew.renewButton(DRILL)).toBeEnabled();\n});\n\ntest(\"RENEW-4: an overdue loan can't be renewed, but a loan due today can\", { tag: \"@renew\" }, async ({ page }) => {\n  const renew = new RenewPage(page);\n  await renew.open();\n  await expect(renew.status(RAKE)).toHaveText(\"Overdue\");\n  await expect(renew.renewButton(RAKE)).toBeDisabled();\n\n  await expect(renew.status(HAND_SAW)).toHaveText(\"2 renewals left\");\n  await expect(renew.renewButton(HAND_SAW)).toBeEnabled();\n});\n\ntest(\"RENEW-5: \\\"Renew all\\\" renews the loans that can be renewed and leaves the others\", { tag: \"@renew\" }, async ({ page }) => {\n  const renew = new RenewPage(page);\n  await renew.open();\n\n  await renew.clickRenewAll();\n\n  await expect(renew.status(DRILL)).toHaveText(\"1 renewal left\");\n  await expect(renew.status(HAND_SAW)).toHaveText(\"1 renewal left\");\n  await expect(renew.due(DRILL)).toHaveText(\"3 April 2027\");\n  await expect(renew.due(HAND_SAW)).toHaveText(\"27 March 2027\");\n\n  await expect(renew.status(LASER)).toHaveText(\"Someone is waiting\");\n  await expect(renew.due(LASER)).toHaveText(LOANS[LASER].due);\n  await expect(renew.status(RAKE)).toHaveText(\"Overdue\");\n  await expect(renew.due(RAKE)).toHaveText(LOANS[RAKE].due);\n});\n\ntest(\"RENEW-6: after \\\"Renew all\\\" says how many loans were renewed\", { tag: \"@renew\" }, async ({ page }) => {\n  const renew = new RenewPage(page);\n  await renew.open();\n\n  await renew.clickRenewAll();\n\n  await expect(renew.summary()).toHaveText(\"2 loans renewed\");\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "from-today",
+   "third-renewal",
+   "one-renewals",
+   "due-today",
+   "all-waiting",
+   "counts-all"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
