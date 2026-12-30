@@ -1,0 +1,52 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "borrow",
+ "model": "claude-haiku-5-5",
+ "repeat": 1,
+ "startedAt": "2026-12-30T21:17:19.486Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 36649,
+ "tokens": {
+  "input": 11016,
+  "cached": 46136,
+  "output": 7622
+ },
+ "listPriceUsd": 0.00647456,
+ "summary": "The borrow tests are written and all 5 pass against the running site.\n\nFiles:\n- `pages/borrow-page.ts`: the page object. It holds every `getByTestId` locator and the `borrow` and `returnTool` actions. It has no `expect` calls.\n- `tests/borrow.spec.ts`: one test per criterion, BORROW-1 to BORROW-5, each tagged `@borrow`. Tool names come from `data/tools.ts`, and the tests use no fixed waits. Before checking that the limit is still there after the reload, BORROW-5 waits for \"3 of 3\" so the save has happened.\n\nOne rule conflicts with another in `CLAUDE.md`. The house rules say to start each title with a single criterion id, and that every criterion needs a test. The \"keep it quick\" section says at most 3 tests per story. Five criteria can't fit in three tests with one id each, so I wrote five. If you want three, the titles would have to name more than one criterion, or some criteria would need to go. I can make that change if you prefer it.",
+ "files": {
+  "pages/borrow-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class BorrowPage {\n  constructor(private readonly page: Page) {}\n\n  async goto() {\n    await this.page.goto(\"/borrow\");\n  }\n\n  shelfTool(name: string): Locator {\n    return this.page.getByTestId(\"shelf-tool\").filter({ hasText: name });\n  }\n\n  shelfBorrow(name: string): Locator {\n    return this.shelfTool(name).getByTestId(\"shelf-borrow\");\n  }\n\n  async borrow(name: string) {\n    await this.shelfBorrow(name).click();\n  }\n\n  loans(): Locator {\n    return this.page.getByTestId(\"loan\");\n  }\n\n  loan(name: string): Locator {\n    return this.loans().filter({ hasText: name });\n  }\n\n  loanReturn(name: string): Locator {\n    return this.loan(name).getByTestId(\"loan-return\");\n  }\n\n  async returnTool(name: string) {\n    await this.loanReturn(name).click();\n  }\n\n  loanCount(): Locator {\n    return this.page.getByTestId(\"loan-count\");\n  }\n\n  loanLimit(): Locator {\n    return this.page.getByTestId(\"loan-limit\");\n  }\n}\n",
+  "tests/borrow.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { BorrowPage } from \"../pages/borrow-page\";\nimport { TOOLS } from \"../data/tools\";\n\nconst DRILL = TOOLS[0].name;\nconst SANDER = TOOLS[1].name;\nconst JIGSAW = TOOLS[2].name;\nconst HAMMER = TOOLS[3].name;\nconst LIMIT_MESSAGE = \"You have 3 tools, the most you can borrow.\";\n\ntest(\"BORROW-1: borrowing adds the tool to Your loans and its button says Borrowed\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(DRILL);\n\n  await expect(borrow.loan(DRILL)).toBeVisible();\n  await expect(borrow.shelfBorrow(DRILL)).toHaveText(\"Borrowed\");\n  await expect(borrow.shelfBorrow(DRILL)).toBeDisabled();\n  await expect(borrow.shelfBorrow(SANDER)).toHaveText(\"Borrow\");\n  await expect(borrow.shelfBorrow(SANDER)).toBeEnabled();\n});\n\ntest(\"BORROW-2: at 3 tools every Borrow button is off and the page says the limit\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(DRILL);\n  await borrow.borrow(SANDER);\n  await borrow.borrow(JIGSAW);\n\n  await expect(borrow.loanCount()).toHaveText(\"3 of 3\");\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n  await expect(borrow.shelfBorrow(HAMMER)).toHaveText(\"Borrow\");\n  await expect(borrow.shelfBorrow(HAMMER)).toBeDisabled();\n});\n\ntest(\"BORROW-3: returning a tool removes the limit message and re-enables Borrow\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(DRILL);\n  await borrow.borrow(SANDER);\n  await borrow.borrow(JIGSAW);\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n\n  await borrow.returnTool(JIGSAW);\n\n  await expect(borrow.loan(JIGSAW)).toBeHidden();\n  await expect(borrow.loanLimit()).toBeHidden();\n  await expect(borrow.shelfBorrow(JIGSAW)).toHaveText(\"Borrow\");\n  await expect(borrow.shelfBorrow(JIGSAW)).toBeEnabled();\n  await expect(borrow.shelfBorrow(HAMMER)).toBeEnabled();\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n});\n\ntest(\"BORROW-4: the counter shows how many tools the member has\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(DRILL);\n  await expect(borrow.loanCount()).toHaveText(\"1 of 3\");\n\n  await borrow.borrow(SANDER);\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n});\n\ntest(\"BORROW-5: loans and the limit are still there after a reload\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(DRILL);\n  await borrow.borrow(SANDER);\n  await borrow.borrow(JIGSAW);\n  await expect(borrow.loanCount()).toHaveText(\"3 of 3\");\n\n  await page.reload();\n\n  await expect(borrow.loan(DRILL)).toBeVisible();\n  await expect(borrow.loan(SANDER)).toBeVisible();\n  await expect(borrow.loan(JIGSAW)).toBeVisible();\n  await expect(borrow.loanCount()).toHaveText(\"3 of 3\");\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n  await expect(borrow.shelfBorrow(HAMMER)).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 5,
+  "wrong": [],
+  "caught": [
+   "four",
+   "stuck-message",
+   "count-up",
+   "reload-limit"
+  ],
+  "missed": [
+   "return-last",
+   "forgets"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
