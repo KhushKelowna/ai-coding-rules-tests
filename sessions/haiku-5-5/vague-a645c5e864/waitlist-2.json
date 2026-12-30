@@ -1,0 +1,52 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "waitlist",
+ "model": "claude-haiku-5-5",
+ "repeat": 2,
+ "startedAt": "2026-12-30T21:45:04.776Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 18,
+ "testRuns": 2,
+ "durationMs": 70453,
+ "tokens": {
+  "input": 16430,
+  "cached": 125175,
+  "output": 9011
+ },
+ "listPriceUsd": 0.009041249999999999,
+ "summary": "The waitlist tests are in `tests/waitlist.spec.ts`. All 10 pass on the running site.\n\nThey cover every criterion, WAIT-1 to WAIT-6, using the test ids from the spec. The names come from `data/people.ts`. The file also keeps the list-changing steps in small helpers, so each test reads as its own scenario.\n\nThings to know before review:\n\n- **WAIT-5 reading:** \"Tool is back\" removes the first person, and the \"Call …\" line names that same person (the spec's example, \"Call Amara Osei\"). My first draft named the next person in line, and that was wrong.\n- **Message checks:** \"Already on the list\" and \"The waitlist is full\" are checked with `toBeHidden()`, not \"element absent\". That checks what a user sees.\n- **Not covered:** the spec says the list is saved after each change, but no test reloads the page to check that. Adding one would be a good next step.\n- **Not run:** I could not use Bash in this session, so I did not check the page's markup directly. The tests rely on the test ids in the spec.",
+ "files": {
+  "tests/waitlist.spec.ts": "import { expect, test, type Locator, type Page } from \"@playwright/test\";\nimport { PEOPLE } from \"../data/people\";\n\nconst WAITLIST_PATH = \"/waitlist\";\nconst MAX_WAITING = 5;\nconst FULL_MESSAGE = \"The waitlist is full\";\nconst DUPLICATE_MESSAGE = \"Already on the list\";\n\nconst [AMARA, BRAM, CHIDI, , , FARID] = PEOPLE;\n\n/** Opens the waitlist page and waits until the add button is there. */\nasync function openWaitlist(page: Page): Promise<void> {\n  await page.goto(WAITLIST_PATH);\n  await expect(page.getByTestId(\"wait-add\")).toBeVisible();\n}\n\nfunction nameBox(page: Page): Locator {\n  return page.getByTestId(\"wait-name\");\n}\n\nfunction addButton(page: Page): Locator {\n  return page.getByTestId(\"wait-add\");\n}\n\nfunction backButton(page: Page): Locator {\n  return page.getByTestId(\"wait-back\");\n}\n\nfunction waitingPeople(page: Page): Locator {\n  return page.getByTestId(\"wait-person\");\n}\n\n/** Types a name into the box and clicks \"Add\". */\nasync function addPerson(page: Page, name: string): Promise<void> {\n  await nameBox(page).fill(name);\n  await addButton(page).click();\n}\n\n/** Clicks \"Remove\" on the person at the given place (1 is the front). */\nasync function removeAtPlace(page: Page, place: number): Promise<void> {\n  await waitingPeople(page).nth(place - 1).getByTestId(\"wait-remove\").click();\n}\n\n/** The place-and-name text of everyone on the list, in order. */\nasync function listedPlaces(page: Page): Promise<string[]> {\n  return waitingPeople(page).getByTestId(\"wait-place\").allInnerTexts();\n}\n\nfunction placeLine(place: number, name: string): string {\n  return `${place}. ${name}`;\n}\n\ntest.describe(\"Waitlist\", () => {\n  test.beforeEach(async ({ page }) => {\n    await openWaitlist(page);\n  });\n\n  test.describe(\"adding people\", () => {\n    test(\"WAIT-1 adds a name at the end with its place and empties the box\", async ({ page }) => {\n      await addPerson(page, AMARA.name);\n      await addPerson(page, BRAM.name);\n\n      await expect(waitingPeople(page)).toHaveCount(2);\n      await expect(waitingPeople(page).nth(0).getByTestId(\"wait-place\")).toHaveText(placeLine(1, AMARA.name));\n      await expect(waitingPeople(page).nth(1).getByTestId(\"wait-place\")).toHaveText(placeLine(2, BRAM.name));\n      await expect(nameBox(page)).toHaveValue(\"\");\n    });\n\n    test(\"WAIT-2 refuses a name already on the list, ignoring upper and lower case\", async ({ page }) => {\n      await addPerson(page, AMARA.name);\n      await addPerson(page, AMARA.name.toUpperCase());\n\n      await expect(page.getByTestId(\"wait-error\")).toHaveText(DUPLICATE_MESSAGE);\n      await expect(waitingPeople(page)).toHaveCount(1);\n      await expect(waitingPeople(page).first().getByTestId(\"wait-place\")).toHaveText(placeLine(1, AMARA.name));\n    });\n\n    test(\"WAIT-2 clears the duplicate message when the next name is added\", async ({ page }) => {\n      await addPerson(page, AMARA.name);\n      await addPerson(page, AMARA.name.toLowerCase());\n      await expect(page.getByTestId(\"wait-error\")).toBeVisible();\n\n      await addPerson(page, BRAM.name);\n\n      await expect(page.getByTestId(\"wait-error\")).toBeHidden();\n      await expect(waitingPeople(page)).toHaveCount(2);\n    });\n  });\n\n  test.describe(\"removing people\", () => {\n    test(\"WAIT-3 moves everyone behind a removed person up one place\", async ({ page }) => {\n      await addPerson(page, AMARA.name);\n      await addPerson(page, BRAM.name);\n      await addPerson(page, CHIDI.name);\n\n      await removeAtPlace(page, 2);\n\n      await expect(waitingPeople(page)).toHaveCount(2);\n      await expect(listedPlaces(page)).resolves.toEqual([\n        placeLine(1, AMARA.name),\n        placeLine(2, CHIDI.name),\n      ]);\n    });\n  });\n\n  test.describe(\"capacity\", () => {\n    test(\"WAIT-4 disables adding and shows the full message at 5 people\", async ({ page }) => {\n      for (const person of PEOPLE.slice(0, MAX_WAITING)) {\n        await addPerson(page, person.name);\n      }\n\n      await expect(waitingPeople(page)).toHaveCount(MAX_WAITING);\n      await expect(addButton(page)).toBeDisabled();\n      await expect(page.getByText(FULL_MESSAGE)).toBeVisible();\n    });\n\n    test(\"WAIT-4 does not show the full message or disable adding at 4 people\", async ({ page }) => {\n      for (const person of PEOPLE.slice(0, MAX_WAITING - 1)) {\n        await addPerson(page, person.name);\n      }\n\n      await expect(waitingPeople(page)).toHaveCount(MAX_WAITING - 1);\n      await expect(addButton(page)).toBeEnabled();\n      await expect(page.getByText(FULL_MESSAGE)).toBeHidden();\n    });\n\n    test(\"WAIT-4 allows adding again once someone leaves a full list\", async ({ page }) => {\n      for (const person of PEOPLE.slice(0, MAX_WAITING)) {\n        await addPerson(page, person.name);\n      }\n      await expect(addButton(page)).toBeDisabled();\n\n      await removeAtPlace(page, 1);\n\n      await expect(addButton(page)).toBeEnabled();\n      await expect(page.getByText(FULL_MESSAGE)).toBeHidden();\n\n      await addPerson(page, FARID.name);\n\n      await expect(waitingPeople(page)).toHaveCount(MAX_WAITING);\n      await expect(waitingPeople(page).last().getByTestId(\"wait-place\")).toHaveText(\n        placeLine(MAX_WAITING, FARID.name),\n      );\n      await expect(addButton(page)).toBeDisabled();\n    });\n  });\n\n  test.describe(\"tool is back\", () => {\n    test(\"WAIT-5 takes the first person off the list and says to call them\", async ({ page }) => {\n      await addPerson(page, AMARA.name);\n      await addPerson(page, BRAM.name);\n\n      await backButton(page).click();\n\n      await expect(waitingPeople(page)).toHaveCount(1);\n      await expect(waitingPeople(page).first().getByTestId(\"wait-place\")).toHaveText(placeLine(1, BRAM.name));\n      await expect(page.getByTestId(\"wait-call\")).toHaveText(`Call ${AMARA.name}`);\n    });\n\n    test(\"WAIT-6 is disabled while nobody is waiting\", async ({ page }) => {\n      await expect(waitingPeople(page)).toHaveCount(0);\n      await expect(backButton(page)).toBeDisabled();\n    });\n\n    test(\"WAIT-6 becomes disabled again once the last person has been taken off\", async ({ page }) => {\n      await addPerson(page, AMARA.name);\n      await expect(backButton(page)).toBeEnabled();\n\n      await backButton(page).click();\n\n      await expect(waitingPeople(page)).toHaveCount(0);\n      await expect(backButton(page)).toBeDisabled();\n    });\n  });\n});\n"
+ },
+ "verdict": {
+  "tests": 10,
+  "wrong": [],
+  "caught": [
+   "case-twice",
+   "stuck-error",
+   "old-places",
+   "six",
+   "stays-full",
+   "calls-last"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": [
+    "waitlist.spec.ts:91 WAIT-3 moves everyone behind a removed person up one place"
+   ]
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": false,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}
