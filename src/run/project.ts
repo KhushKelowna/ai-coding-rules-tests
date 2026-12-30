@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import type { Outcome } from "../lib/verdict.ts";
 
 const root = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 /** Repo path to text. */
@@ -59,17 +60,14 @@ const SuiteSchema: z.ZodType<Suite> = z.lazy(() =>
     suites: z.array(SuiteSchema).optional(),
   }),
 );
-/** For each copy, each test (file, line and title) and whether it passed. */
-export type Outcome = Record<string, Record<string, boolean>>;
-
 export function readReport(json: string): { outcome: Outcome; errors: string[] } {
   const report = ReportSchema.parse(JSON.parse(json));
-  const outcome: Outcome = {};
+  const outcome: Record<string, Record<string, boolean[]>> = {};
   const walk = (suite: Suite, path: string) => {
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests) {
         if (test.status === "skipped") continue;
-        (outcome[test.projectName] ??= {})[`${path}:${spec.line} ${spec.title}`] = test.status === "expected";
+        ((outcome[test.projectName] ??= {})[`${path}:${spec.line} ${spec.title}`] ??= []).push(test.status === "expected");
       }
     }
     for (const inner of suite.suites ?? []) walk(inner, path);

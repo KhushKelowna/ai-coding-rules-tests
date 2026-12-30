@@ -47,11 +47,18 @@ describe("REQ-GATE: comparing rules", () => {
 });
 
 describe("REQ-CHECK: verdicts", () => {
+  const yes = [true, true, true];
+  const no = [false, false, false];
   const story = { id: "search", title: "", prefix: "SEARCH", criteria: 1, bugs: [{ id: "x", breaks: "SEARCH-1", what: "", find: "", put: "" }, { id: "y", breaks: "SEARCH-1", what: "", find: "", put: "" }] } as const;
   it("REQ-CHECK-002: only a test that passes on the correct page can catch a bug", () => {
-    const v = judge(story, { correct: { good: true, bad: false }, slow: { good: true, bad: false }, restyled: { good: false, bad: false }, "bug-x": { good: false, bad: false }, "bug-y": { good: true, bad: false } }, {});
+    const v = judge(story, { correct: { good: yes, bad: no }, slow: { good: yes, bad: no }, restyled: { good: no, bad: no }, "bug-x": { good: no, bad: no }, "bug-y": { good: yes, bad: no } }, {});
     expect(v).toMatchObject({ tests: 2, wrong: ["bad"], caught: ["x"], missed: ["y"], falseAlarms: { slow: [], restyled: ["good"] } });
     expect(measures(v)).toEqual({ bugs: 0.5, holdsUp: 0, rules: 0 });
+  });
+  it("REQ-CHECK-007: a test that fails now and then is wrong, a false alarm, and never catches a bug", () => {
+    const sometimes = [true, false, true];
+    expect(judge(story, { correct: { a: sometimes }, "bug-x": { a: no } }, {})).toMatchObject({ wrong: ["a"], caught: [] });
+    expect(judge(story, { correct: { a: yes }, slow: { a: sometimes }, "bug-x": { a: sometimes }, "bug-y": { a: no } }, {})).toMatchObject({ wrong: [], caught: ["y"], falseAlarms: { slow: ["a"] } });
   });
   it("REQ-CHECK-001: no tests is worth nothing", () => expect(measures(judge(story, {}, {}))).toEqual({ bugs: 0, holdsUp: 0, rules: 0 }));
 });

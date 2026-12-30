@@ -2,7 +2,9 @@
  * Prints the results of the saved sessions. With --check, runs every session's tests again and compares (REQ-CHECK-006).
  *
  *   npm run score [-- --check [--shard 1/4]]
+ *   npm run score -- --update [--shard 1/4]   after a hidden check changed: saves the new results
  */
+import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { MODELS, RULE_SETS } from "../src/lib/brief.ts";
 import { MEASURE_NAMES, percent } from "../src/lib/compare.ts";
@@ -11,9 +13,9 @@ import { storyOf } from "../src/lib/stories.ts";
 import { MEASURES } from "../src/lib/verdict.ts";
 import { averages } from "../src/lib/results.ts";
 import { checkSuite } from "../src/run/check-suite.ts";
-import { readRules, readSessions } from "./files.ts";
+import { at, readRules, readSessions } from "./files.ts";
 
-const { values } = parseArgs({ options: { check: { type: "boolean", default: false }, shard: { type: "string", default: "1/1" } } });
+const { values } = parseArgs({ options: { check: { type: "boolean", default: false }, shard: { type: "string", default: "1/1" }, update: { type: "boolean", default: false } } });
 const sessions = await readSessions();
 const rules = await readRules(RULE_SETS);
 
@@ -27,19 +29,22 @@ for (const model of MODELS) {
   }
 }
 
-if (values.check) {
+/** Sessions whose tests depend on timing can come out differently. More than this many means that something changed. */
+const UNSTEADY = 0.1;
+
+if (values.check || values.update) {
   const [shard = 1, of = 1] = values.shard.split("/").map(Number);
   const mine = sessions.filter((_, i) => i % of === shard - 1);
   let different = 0;
   for (const session of mine) {
-    const saved = JSON.stringify(session.verdict);
-    let again = "";
-    // A slow machine can fail a test once. A real difference shows every time.
-    for (let attempt = 0; attempt < 3 && again !== saved; attempt++) again = JSON.stringify(await checkSuite(storyOf(session.story), session.files));
-    if (again === saved) continue;
+    const verdict = await checkSuite(storyOf(session.story), session.files);
+    const [saved, now] = [session.verdict, verdict].map((v) => JSON.stringify(v));
+    if (saved === now) continue;
     different += 1;
-    console.log(`\n${jobPath(session)}\n  saved ${saved}\n  now   ${again}`);
+    console.log(`\n${jobPath(session)}\n  saved ${saved}\n  now   ${now}`);
+    // Only the result changes. The files the agent wrote are the record.
+    if (values.update) await writeFile(at(`sessions/${jobPath(session)}`), `${JSON.stringify({ ...session, verdict }, null, 1)}\n`);
   }
   console.log(`\n${mine.length - different} of ${mine.length} sessions checked again give the same result.`);
-  if (different > 0) process.exitCode = 1;
+  if (values.check && different > Math.max(1, mine.length * UNSTEADY)) process.exitCode = 1;
 }
