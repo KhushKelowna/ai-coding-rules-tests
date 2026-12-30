@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wait for a tool</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="page">
+<h1>Wait for a tool</h1>
+<form class="form">
+<label for="name">Name</label> <input id="name" data-testid="wait-name">
+<button data-testid="wait-add">Add</button>
+</form>
+<p class="note" role="alert" data-testid="wait-error" hidden>Already on the list</p>
+<p class="note" data-testid="wait-full" hidden>The waitlist is full</p>
+<ul class="list"></ul>
+<button type="button" data-testid="wait-back">Tool is back</button>
+<p class="big" data-testid="wait-call" hidden></p>
+</main>
+<script>
+const WAIT = 250;
+const soon = (work) => setTimeout(work, WAIT);
+const $ = (id, root = document) => root.querySelector(`[data-testid="${id}"]`);
+const TOOLS = /*TOOLS*/[];
+const LIMIT = 5;
+let people = [];
+function show() {
+  document.querySelector("ul").innerHTML = "";
+  people.forEach((name, index) => {
+    const item = document.createElement("li");
+    item.className = "item";
+    item.dataset.testid = "wait-person";
+    item.innerHTML = `<span data-testid="wait-place"></span> <button type="button" data-testid="wait-remove">Remove</button>`;
+    $("wait-place", item).textContent = `${index + 1}. ${name}`;
+    $("wait-remove", item).addEventListener("click", () => soon(() => { people = people.filter((other) => other !== name); show(); }));
+    document.querySelector("ul").append(item);
+  });
+  const full = people.length >= LIMIT;
+  $("wait-full").hidden = !full;
+  $("wait-add").disabled = full;
+  $("wait-back").disabled = people.length === 0;
+}
+document.querySelector("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("wait-name").value.trim();
+  if (!name || people.length >= LIMIT) return;
+  soon(() => {
+    const known = people.some((other) => other.toLowerCase() === name.toLowerCase());
+    $("wait-error").hidden = !known;
+    if (known) return;
+    people.push(name);
+    $("wait-name").value = "";
+    show();
+  });
+});
+$("wait-back").addEventListener("click", () => soon(() => {
+  const next = people.shift();
+  $("wait-call").textContent = `Call ${next}`;
+  $("wait-call").hidden = false;
+  show();
+}));
+show();
+</script>
+</body>
+</html>

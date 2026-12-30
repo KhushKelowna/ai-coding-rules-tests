@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Find a tool</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="page">
+<h1>Find a tool</h1>
+<div class="row">
+<label for="text">Name</label> <input id="text" data-testid="search-text">
+<label for="category">Category</label>
+<select id="category" data-testid="search-category"><option>All</option><option>Power</option><option>Hand</option><option>Measuring</option><option>Garden</option></select>
+<button class="plain" type="button" data-testid="search-clear">Clear</button>
+</div>
+<p class="count" data-testid="search-count"></p>
+<p class="note" data-testid="search-empty" hidden>No tools found</p>
+<ul class="list"></ul>
+</main>
+<script>
+const WAIT = 250;
+const soon = (work) => setTimeout(work, WAIT);
+const $ = (id, root = document) => root.querySelector(`[data-testid="${id}"]`);
+const TOOLS = /*TOOLS*/[];
+const list = document.querySelector("ul");
+let latest = 0;
+function matches(tool, text, category) {
+  const inCategory = category === "All" || tool.category === category;
+  return inCategory && tool.name.toLowerCase().includes(text.trim().toLowerCase());
+}
+function show() {
+  const found = TOOLS.filter((tool) => matches(tool, $("search-text").value, $("search-category").value));
+  list.innerHTML = found.map((tool) => `<li class="item" data-testid="search-result">${tool.name}</li>`).join("");
+  $("search-count").textContent = found.length === 1 ? "1 tool" : `${found.length} tools`;
+  $("search-empty").hidden = found.length > 0;
+}
+function update() {
+  const mine = ++latest;
+  soon(() => mine === latest && show());
+}
+$("search-text").addEventListener("input", update);
+$("search-category").addEventListener("change", update);
+$("search-clear").addEventListener("click", () => {
+  $("search-text").value = "";
+  $("search-category").value = "All";
+  update();
+});
+show();
+</script>
+</body>
+</html>
