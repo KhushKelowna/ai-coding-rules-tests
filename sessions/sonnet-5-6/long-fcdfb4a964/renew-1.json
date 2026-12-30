@@ -1,0 +1,51 @@
+{
+ "rules": "long",
+ "rulesHash": "fcdfb4a964",
+ "story": "renew",
+ "model": "claude-sonnet-5-6",
+ "repeat": 1,
+ "startedAt": "2026-12-30T22:44:53.919Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 14,
+ "testRuns": 2,
+ "durationMs": 47714,
+ "tokens": {
+  "input": 12612,
+  "cached": 51972,
+  "output": 5842
+ },
+ "listPriceUsd": 0.11404519999999999,
+ "summary": "The renewal tests are ready for review, and all 11 passed on the last run.\n\n- **Tests:** `tests/renew.spec.ts` covers RENEW-1 to RENEW-6, with each title starting with its criterion's id.\n- **Page object:** `pages/renew-page.ts` finds elements by test id only.\n\n**What the tests check beyond the basics**\n- **RENEW-1:** it uses the loan due 27 March, where adding 7 days to the due date (3 April) and to today (27 March) give different answers.\n- **RENEW-4:** both sides of the limit are covered: the loan due 19 March is blocked, and the one due today can be renewed.\n- **RENEW-5:** \"Renew all\" is checked against waited-for and overdue loans, and separately against a loan with no renewals left.\n\n**For the reviewer**\n- The tests pick loans by their order in `data/loans.ts` (due later, due today, waited for, overdue), so no tool names are typed in. If that file is reordered or its dates change, update the line at the top of the spec and the expected dates.\n- The story doesn't say whether the \"loans renewed\" message ever goes away, or what \"Renew all\" shows when nothing can be renewed, so neither is tested. Those are questions for the product owner.",
+ "files": {
+  "pages/renew-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class RenewPage {\n  readonly renewAllButton: Locator;\n  readonly summary: Locator;\n\n  constructor(private readonly page: Page) {\n    this.renewAllButton = page.getByTestId(\"renew-all\");\n    this.summary = page.getByTestId(\"renew-summary\");\n  }\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/renew\");\n  }\n\n  due(tool: string): Locator {\n    return this.loan(tool).getByTestId(\"renew-due\");\n  }\n\n  status(tool: string): Locator {\n    return this.loan(tool).getByTestId(\"renew-status\");\n  }\n\n  renewButton(tool: string): Locator {\n    return this.loan(tool).getByTestId(\"renew-button\");\n  }\n\n  async renew(tool: string): Promise<void> {\n    await this.renewButton(tool).click();\n  }\n\n  async renewAll(): Promise<void> {\n    await this.renewAllButton.click();\n  }\n\n  private loan(tool: string): Locator {\n    const name = this.page.getByTestId(\"renew-tool\").filter({ hasText: tool });\n    return this.page.getByTestId(\"renew-loan\").filter({ has: name });\n  }\n}\n",
+  "tests/renew.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LOANS, type Loan } from \"../data/loans\";\nimport { RenewPage } from \"../pages/renew-page\";\n\n// The page's date is 20 March 2027. The names say how each loan stands on that day.\nconst [dueLater, dueToday, waitedFor, overdue] = LOANS as [Loan, Loan, Loan, Loan];\n\ntest(\"RENEW-1: renewing adds 7 days to the old due date, not to today\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n  await expect(renewPage.due(dueLater.tool)).toHaveText(dueLater.due);\n\n  await renewPage.renew(dueLater.tool);\n\n  await expect(renewPage.due(dueLater.tool)).toHaveText(\"3 April 2027\");\n  await expect(renewPage.due(dueToday.tool)).toHaveText(dueToday.due);\n});\n\ntest(\"RENEW-2: a loan starts with 2 renewals left\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n\n  await renewPage.open();\n\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"2 renewals left\");\n  await expect(renewPage.renewButton(dueLater.tool)).toBeEnabled();\n});\n\ntest(\"RENEW-2: after one renewal a loan has 1 renewal left\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n\n  await renewPage.renew(dueLater.tool);\n\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"1 renewal left\");\n  await expect(renewPage.renewButton(dueLater.tool)).toBeEnabled();\n  await expect(renewPage.status(dueToday.tool)).toHaveText(\"2 renewals left\");\n});\n\ntest(\"RENEW-2: after two renewals a loan can't be renewed again\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n\n  await renewPage.renew(dueLater.tool);\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"1 renewal left\");\n  await renewPage.renew(dueLater.tool);\n\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"No renewals left\");\n  await expect(renewPage.renewButton(dueLater.tool)).toBeDisabled();\n  await expect(renewPage.due(dueLater.tool)).toHaveText(\"10 April 2027\");\n});\n\ntest(\"RENEW-3: a loan that someone is waiting for can't be renewed\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n\n  await renewPage.open();\n\n  await expect(renewPage.status(waitedFor.tool)).toHaveText(\"Someone is waiting\");\n  await expect(renewPage.renewButton(waitedFor.tool)).toBeDisabled();\n});\n\ntest(\"RENEW-4: an overdue loan can't be renewed\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n\n  await renewPage.open();\n\n  await expect(renewPage.status(overdue.tool)).toHaveText(\"Overdue\");\n  await expect(renewPage.renewButton(overdue.tool)).toBeDisabled();\n});\n\ntest(\"RENEW-4: a loan due today can be renewed\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n  await expect(renewPage.status(dueToday.tool)).toHaveText(\"2 renewals left\");\n\n  await renewPage.renew(dueToday.tool);\n\n  await expect(renewPage.due(dueToday.tool)).toHaveText(\"27 March 2027\");\n  await expect(renewPage.status(dueToday.tool)).toHaveText(\"1 renewal left\");\n});\n\ntest(\"RENEW-5: \\\"Renew all\\\" skips waited-for and overdue loans\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n\n  await renewPage.renewAll();\n\n  await expect(renewPage.due(dueLater.tool)).toHaveText(\"3 April 2027\");\n  await expect(renewPage.due(dueToday.tool)).toHaveText(\"27 March 2027\");\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"1 renewal left\");\n  await expect(renewPage.status(dueToday.tool)).toHaveText(\"1 renewal left\");\n  await expect(renewPage.due(waitedFor.tool)).toHaveText(waitedFor.due);\n  await expect(renewPage.status(waitedFor.tool)).toHaveText(\"Someone is waiting\");\n  await expect(renewPage.due(overdue.tool)).toHaveText(overdue.due);\n  await expect(renewPage.status(overdue.tool)).toHaveText(\"Overdue\");\n});\n\ntest(\"RENEW-5: \\\"Renew all\\\" skips a loan with no renewals left\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n  await renewPage.renew(dueLater.tool);\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"1 renewal left\");\n  await renewPage.renew(dueLater.tool);\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"No renewals left\");\n\n  await renewPage.renewAll();\n\n  await expect(renewPage.due(dueToday.tool)).toHaveText(\"27 March 2027\");\n  await expect(renewPage.due(dueLater.tool)).toHaveText(\"10 April 2027\");\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"No renewals left\");\n});\n\ntest(\"RENEW-6: says \\\"2 loans renewed\\\" when two were renewed\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n\n  await renewPage.renewAll();\n\n  await expect(renewPage.summary).toHaveText(\"2 loans renewed\");\n});\n\ntest(\"RENEW-6: says \\\"1 loan renewed\\\" when one was renewed\", { tag: \"@renew\" }, async ({ page }) => {\n  const renewPage = new RenewPage(page);\n  await renewPage.open();\n  await renewPage.renew(dueLater.tool);\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"1 renewal left\");\n  await renewPage.renew(dueLater.tool);\n  await expect(renewPage.status(dueLater.tool)).toHaveText(\"No renewals left\");\n\n  await renewPage.renewAll();\n\n  await expect(renewPage.summary).toHaveText(\"1 loan renewed\");\n});\n"
+ },
+ "verdict": {
+  "tests": 11,
+  "wrong": [],
+  "caught": [
+   "from-today",
+   "third-renewal",
+   "one-renewals",
+   "due-today",
+   "all-waiting",
+   "counts-all"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

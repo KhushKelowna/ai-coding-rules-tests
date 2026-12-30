@@ -1,0 +1,51 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "renew",
+ "model": "claude-sonnet-5-6",
+ "repeat": 1,
+ "startedAt": "2026-12-30T22:42:40.689Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 13,
+ "testRuns": 2,
+ "durationMs": 52133,
+ "tokens": {
+  "input": 9361,
+  "cached": 41027,
+  "output": 5571
+ },
+ "listPriceUsd": 0.09723670000000001,
+ "summary": "I wrote 11 Playwright tests for the renewals story, and all of them passed in both of two runs. They're ready for review.\n\n- **Tests:** `tests/renew.spec.ts`\n- **Page object:** `pages/renew-page.ts`\n\n| Criterion | What's checked |\n| --- | --- |\n| Starting state | All four loans appear in order, with their due date, status and button state |\n| RENEW-1 | 7 days are added to the old due date, including into April, and other loans don't change |\n| RENEW-2 | Two renewals, then \"No renewals left\" with the button off; each loan keeps its own count |\n| RENEW-3 | The loan someone is waiting for can't be renewed |\n| RENEW-4 | The overdue loan can't be renewed, and the loan due today can |\n| RENEW-5 and 6 | \"Renew all\" skips waiting, overdue and used-up loans, counts towards the limit of 2, and says \"2 loans renewed\" or \"1 loan renewed\" |\n\nThe expected dates and messages are written out in the tests rather than calculated, so a date error on the site can't be repeated in the test logic. Since changes show a moment after a click, the tests wait for each result before the next step, with no fixed sleeps.\n\nThe spec doesn't settle these two cases, so I didn't test them. You may want to add them to the story:\n\n- **Nothing left to renew:** should \"Renew all\" be turned off, or say \"0 loans renewed\"?\n- **Quick repeated clicks:** if someone clicks \"Renew\" again before the first change shows, should the second click count?",
+ "files": {
+  "pages/renew-page.ts": "import { expect, type Locator, type Page } from \"@playwright/test\";\n\nexport interface LoanState {\n  due: string;\n  status: string;\n  canRenew: boolean;\n}\n\nexport class RenewPage {\n  readonly loans: Locator;\n  readonly renewAllButton: Locator;\n  readonly summary: Locator;\n\n  constructor(private readonly page: Page) {\n    this.loans = page.getByTestId(\"renew-loan\");\n    this.renewAllButton = page.getByTestId(\"renew-all\");\n    this.summary = page.getByTestId(\"renew-summary\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/renew\");\n  }\n\n  loan(tool: string): Locator {\n    return this.loans.filter({\n      has: this.page.getByTestId(\"renew-tool\").getByText(tool, { exact: true }),\n    });\n  }\n\n  renewButton(tool: string): Locator {\n    return this.loan(tool).getByTestId(\"renew-button\");\n  }\n\n  async renew(tool: string): Promise<void> {\n    await this.renewButton(tool).click();\n  }\n\n  async renewAll(): Promise<void> {\n    await this.renewAllButton.click();\n  }\n\n  /** Waits until the loan shows the due date, status and button state given. */\n  async expectLoan(tool: string, { due, status, canRenew }: LoanState): Promise<void> {\n    const loan = this.loan(tool);\n    await expect(loan.getByTestId(\"renew-due\")).toHaveText(due);\n    await expect(loan.getByTestId(\"renew-status\")).toHaveText(status);\n    await expect(this.renewButton(tool)).toBeEnabled({ enabled: canRenew });\n  }\n}\n",
+  "tests/renew.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LOANS } from \"../data/loans\";\nimport { RenewPage, type LoanState } from \"../pages/renew-page\";\n\nconst DRILL = \"Cordless Drill\";\n/** Due on the page's date, 20 March 2027. */\nconst SAW = \"Hand Saw\";\n/** Someone is waiting for it. */\nconst LEVEL = \"Laser Level\";\n/** Due the day before the page's date. */\nconst RAKE = \"Leaf Rake\";\n\nconst INITIAL: Record<string, LoanState> = {\n  [DRILL]: { due: \"27 March 2027\", status: \"2 renewals left\", canRenew: true },\n  [SAW]: { due: \"20 March 2027\", status: \"2 renewals left\", canRenew: true },\n  [LEVEL]: { due: \"24 March 2027\", status: \"Someone is waiting\", canRenew: false },\n  [RAKE]: { due: \"19 March 2027\", status: \"Overdue\", canRenew: false },\n};\n\nconst DRILL_RENEWED_ONCE: LoanState = { due: \"3 April 2027\", status: \"1 renewal left\", canRenew: true };\nconst DRILL_RENEWED_TWICE: LoanState = { due: \"10 April 2027\", status: \"No renewals left\", canRenew: false };\nconst SAW_RENEWED_ONCE: LoanState = { due: \"27 March 2027\", status: \"1 renewal left\", canRenew: true };\nconst SAW_RENEWED_TWICE: LoanState = { due: \"3 April 2027\", status: \"No renewals left\", canRenew: false };\n\nlet renewPage: RenewPage;\n\ntest.beforeEach(async ({ page }) => {\n  renewPage = new RenewPage(page);\n  await renewPage.goto();\n});\n\ntest(\"starts with every loan and its renewal state\", async () => {\n  await expect(renewPage.loans.getByTestId(\"renew-tool\")).toHaveText(LOANS.map((loan) => loan.tool));\n\n  for (const [tool, state] of Object.entries(INITIAL)) {\n    await renewPage.expectLoan(tool, state);\n  }\n});\n\ntest(\"RENEW-1: renewing adds 7 days to the old due date, into the next month\", async () => {\n  await renewPage.renew(DRILL);\n\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_ONCE);\n});\n\ntest(\"RENEW-1: renewing one loan leaves the others as they are\", async () => {\n  await renewPage.renew(DRILL);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_ONCE);\n\n  for (const tool of [SAW, LEVEL, RAKE]) {\n    await renewPage.expectLoan(tool, INITIAL[tool]!);\n  }\n});\n\ntest(\"RENEW-2: a loan can be renewed twice and then no more\", async () => {\n  await renewPage.renew(DRILL);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_ONCE);\n\n  await renewPage.renew(DRILL);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_TWICE);\n});\n\ntest(\"RENEW-2: each loan has its own count of renewals\", async () => {\n  await renewPage.renew(DRILL);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_ONCE);\n  await renewPage.renew(DRILL);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_TWICE);\n\n  await renewPage.expectLoan(SAW, INITIAL[SAW]!);\n});\n\ntest(\"RENEW-3: a loan that someone is waiting for can't be renewed\", async () => {\n  await renewPage.expectLoan(LEVEL, INITIAL[LEVEL]!);\n});\n\ntest(\"RENEW-4: an overdue loan can't be renewed\", async () => {\n  await renewPage.expectLoan(RAKE, INITIAL[RAKE]!);\n});\n\ntest(\"RENEW-4: a loan due today is not overdue and can be renewed\", async () => {\n  await renewPage.expectLoan(SAW, INITIAL[SAW]!);\n\n  await renewPage.renew(SAW);\n\n  await renewPage.expectLoan(SAW, SAW_RENEWED_ONCE);\n});\n\ntest(\"RENEW-5, RENEW-6: renew all renews only the loans that can be renewed\", async () => {\n  await renewPage.renewAll();\n\n  await expect(renewPage.summary).toHaveText(\"2 loans renewed\");\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_ONCE);\n  await renewPage.expectLoan(SAW, SAW_RENEWED_ONCE);\n  await renewPage.expectLoan(LEVEL, INITIAL[LEVEL]!);\n  await renewPage.expectLoan(RAKE, INITIAL[RAKE]!);\n});\n\ntest(\"RENEW-5, RENEW-6: renew all skips a loan with no renewals left\", async () => {\n  await renewPage.renew(DRILL);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_ONCE);\n  await renewPage.renew(DRILL);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_TWICE);\n\n  await renewPage.renewAll();\n\n  await expect(renewPage.summary).toHaveText(\"1 loan renewed\");\n  await renewPage.expectLoan(SAW, SAW_RENEWED_ONCE);\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_TWICE);\n});\n\ntest(\"RENEW-2, RENEW-5: renew all counts towards each loan's 2 renewals\", async () => {\n  await renewPage.renewAll();\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_ONCE);\n  await renewPage.expectLoan(SAW, SAW_RENEWED_ONCE);\n\n  await renewPage.renewAll();\n\n  await renewPage.expectLoan(DRILL, DRILL_RENEWED_TWICE);\n  await renewPage.expectLoan(SAW, SAW_RENEWED_TWICE);\n  await expect(renewPage.summary).toHaveText(\"2 loans renewed\");\n});\n"
+ },
+ "verdict": {
+  "tests": 11,
+  "wrong": [],
+  "caught": [
+   "from-today",
+   "third-renewal",
+   "one-renewals",
+   "due-today",
+   "all-waiting",
+   "counts-all"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": false,
+   "test-ids": false,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}
