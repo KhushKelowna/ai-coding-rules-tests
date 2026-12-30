@@ -15,7 +15,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The browser's system packages come from a mirror that once took 14 minutes on its own.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,9 +26,23 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      # REQ-CHECK-005: the reference suites must catch every planted bug.
-      - run: npm run validate
       - run: npm run site
+
+  # REQ-CHECK-005: the reference suites must catch every planted bug.
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        story: [search, borrow, late-fee, waitlist, join, renew]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run validate -- --story ${{ matrix.story }}
 
   # REQ-GATE: rules that make the agent's work worse can't be merged. Reads saved sessions only.
   rules:
