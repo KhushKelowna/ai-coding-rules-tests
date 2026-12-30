@@ -45,6 +45,9 @@ agent's work better, and blocks a change to them that makes it worse.
 - **REQ-RUN-004** A session cut off by a limit or an outage is not a result, and is run again. A session that Claude ended
   itself counts, whatever it left behind.
 - **REQ-RUN-005** Pilot sessions test the machinery only and are not part of the results.
+- **REQ-RUN-006** Haiku runs each story 6 times with each rule file, and Sonnet 3 times. Haiku was planned with 3. After those 90
+  sessions most differences in bugs caught were too small to call, so the number was doubled once, on 30 December 2026, before any
+  of the extra sessions ran. The results use all of them, and it is not raised again.
 
 ## Comparing (REQ-GATE)
 
