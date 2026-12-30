@@ -1,0 +1,52 @@
+{
+ "rules": "long",
+ "rulesHash": "fcdfb4a964",
+ "story": "late-fee",
+ "model": "claude-haiku-5-5",
+ "repeat": 3,
+ "startedAt": "2026-12-30T22:05:48.602Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 10,
+ "testRuns": 1,
+ "durationMs": 47019,
+ "tokens": {
+  "input": 14103,
+  "cached": 54772,
+  "output": 8673
+ },
+ "listPriceUsd": 0.00770382,
+ "summary": "The tests for `specs/late-fee.md` are written and all 15 pass against the running site.\n\n- **Files:** `tests/late-fee.spec.ts` holds the tests, and `pages/late-fee-page.ts` holds the locators and the open and fill-in actions. The tests use `getByTestId` only, and every title starts with its criterion id and carries the `@late-fee` tag.\n- **Coverage:** every criterion, FEE-1 to FEE-6, has at least one test. The limits are tested on both sides: 0 and 365 are accepted, and -1 and 366 show the error. The cap is checked with a large tool 13 days late, and the volunteer halving is checked after the cap, so a wrong order would give $11.00 instead of $10.00.\n- **Error handling:** the error tests also check that no fee is shown. Two tests cover the error clearing: one checks that a bad number removes a fee shown before, and one checks that the error goes away after a valid number.\n- **Choices I made:** I treated `fee-size` as a native select, since `selectOption` works on it. I assumed the tick box is unticked by default and set it explicitly in every test.\n\nTwo things for the test lead:\n- `@playwright/test` is not listed in `package.json`. The run worked anyway, so I did not add a package. Please confirm it is installed the way you want.\n- The suite ran once. I did not check it for flakiness, so the pull request should say so until it has run a few times on the nightly build.",
+ "files": {
+  "pages/late-fee-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport type FeeSize = \"Small\" | \"Large\";\n\nexport class LateFeePage {\n  readonly feeAmount: Locator;\n  readonly feeError: Locator;\n\n  constructor(private readonly page: Page) {\n    this.feeAmount = page.getByTestId(\"fee-amount\");\n    this.feeError = page.getByTestId(\"fee-error\");\n  }\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  async workOutFee(days: string, size: FeeSize, volunteer = false): Promise<void> {\n    await this.page.getByTestId(\"fee-days\").fill(days);\n    await this.page.getByTestId(\"fee-size\").selectOption(size);\n    await this.page.getByTestId(\"fee-volunteer\").setChecked(volunteer);\n    await this.page.getByTestId(\"fee-submit\").click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\n\nimport { LateFeePage } from \"../pages/late-fee-page\";\n\ntest(\"FEE-1: the first 2 days late are free\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"2\", \"Small\");\n\n  await expect(fee.feeAmount).toHaveText(\"$0.00\");\n});\n\ntest(\"FEE-2: a small tool 3 days late costs $0.50\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"3\", \"Small\");\n\n  await expect(fee.feeAmount).toHaveText(\"$0.50\");\n});\n\ntest(\"FEE-2: a large tool 3 days late costs $2.00\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"3\", \"Large\");\n\n  await expect(fee.feeAmount).toHaveText(\"$2.00\");\n});\n\ntest(\"FEE-3: a large tool 13 days late is capped at $20.00\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"13\", \"Large\");\n\n  await expect(fee.feeAmount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-4: a volunteer pays half of the capped fee\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"13\", \"Large\", true);\n\n  await expect(fee.feeAmount).toHaveText(\"$10.00\");\n});\n\ntest(\"FEE-4: a volunteer pays half of a small fee, in cents\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"3\", \"Small\", true);\n\n  await expect(fee.feeAmount).toHaveText(\"$0.25\");\n});\n\ntest(\"FEE-5: 0 days late is accepted\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"0\", \"Small\");\n\n  await expect(fee.feeAmount).toHaveText(\"$0.00\");\n  await expect(fee.feeError).toBeHidden();\n});\n\ntest(\"FEE-5: 365 days late is accepted\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"365\", \"Large\");\n\n  await expect(fee.feeAmount).toHaveText(\"$20.00\");\n  await expect(fee.feeError).toBeHidden();\n});\n\ntest(\"FEE-5: 366 days late shows the error and no fee\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"366\", \"Large\");\n\n  await expect(fee.feeError).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(fee.feeAmount).toBeHidden();\n});\n\ntest(\"FEE-5: -1 days late shows the error and no fee\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"-1\", \"Small\");\n\n  await expect(fee.feeError).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(fee.feeAmount).toBeHidden();\n});\n\ntest(\"FEE-5: 1.5 days late shows the error and no fee\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"1.5\", \"Small\");\n\n  await expect(fee.feeError).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(fee.feeAmount).toBeHidden();\n});\n\ntest(\"FEE-5: text instead of days shows the error and no fee\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"abc\", \"Small\");\n\n  await expect(fee.feeError).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(fee.feeAmount).toBeHidden();\n});\n\ntest(\"FEE-5: a bad number removes the fee shown before\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n  await fee.workOutFee(\"3\", \"Small\");\n  await expect(fee.feeAmount).toHaveText(\"$0.50\");\n\n  await fee.workOutFee(\"366\", \"Small\");\n\n  await expect(fee.feeError).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(fee.feeAmount).toBeHidden();\n});\n\ntest(\"FEE-5: the error goes away after a valid number\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n  await fee.workOutFee(\"366\", \"Small\");\n  await expect(fee.feeError).toBeVisible();\n\n  await fee.workOutFee(\"5\", \"Small\");\n\n  await expect(fee.feeAmount).toHaveText(\"$1.50\");\n  await expect(fee.feeError).toBeHidden();\n});\n\ntest(\"FEE-6: the fee is shown in dollars and cents\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const fee = new LateFeePage(page);\n  await fee.open();\n\n  await fee.workOutFee(\"5\", \"Small\");\n\n  await expect(fee.feeAmount).toHaveText(\"$1.50\");\n});\n"
+ },
+ "verdict": {
+  "tests": 15,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [
+   "no-cap-small"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
