@@ -1,0 +1,52 @@
+{
+ "rules": "clear",
+ "rulesHash": "120e912d07",
+ "story": "search",
+ "model": "claude-haiku-5-5",
+ "repeat": 6,
+ "startedAt": "2026-12-31T04:47:12.951Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 81687,
+ "tokens": {
+  "input": 19830,
+  "cached": 99731,
+  "output": 16813
+ },
+ "listPriceUsd": 0.01336841,
+ "summary": "The tests for `specs/search.md` are in `tests/search.spec.ts`, with the page object in `pages/search-page.ts`. All 16 pass against the running site.\n\nCoverage by criterion:\n- **SEARCH-1:** all 12 tools in catalogue order at first.\n- **SEARCH-2:** matches inside a name, upper-case and lower-case text, spaces trimmed, and spaces-only text showing everything (7 tests).\n- **SEARCH-3:** a category filter alone, and text plus category together, where a tool must match both.\n- **SEARCH-4:** \"1 tool\", \"2 tools\", \"5 tools\" and \"0 tools\".\n- **SEARCH-5:** \"No tools found\" appears for no match and goes away once something matches.\n- **SEARCH-6:** Clear empties the box, resets the category to \"All\" and lists all 12 tools. The test starts from a filtered state where each rule matters.\n\nChoices I made that you may want to check:\n- **Test data:** tool names and categories come from `data/tools.ts`, destructured by catalogue position. The only typed values are the search terms and the UI labels \"All\" and \"No tools found\".\n- **Search terms:** I picked each term so that skipping a rule changes the result. For example, \"t\" matches exactly 5 tools, and \" saw \" matches only if the spaces are trimmed.\n- **Category menu:** I assumed it is a `<select>` and used `selectOption`. The run passed, which confirms it.\n- **\"0 tools\":** the story says \"5 tools\" for any other number, so I read that as \"0 tools\" when nothing matches.\n- **Ordering:** the tests that check something did not happen (such as untrimmed text matching nothing) first wait for the expected result, so they don't pass on stale state.",
+ "files": {
+  "pages/search-page.ts": "import type { Page } from \"@playwright/test\";\n\n/** Page object for the \"Find a tool\" page, /search. Finds and acts only; checks live in the tests. */\nexport class SearchPage {\n  constructor(private readonly page: Page) {}\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/search\");\n  }\n\n  searchBox() {\n    return this.page.getByTestId(\"search-text\");\n  }\n\n  categoryMenu() {\n    return this.page.getByTestId(\"search-category\");\n  }\n\n  count() {\n    return this.page.getByTestId(\"search-count\");\n  }\n\n  results() {\n    return this.page.getByTestId(\"search-result\");\n  }\n\n  emptyMessage() {\n    return this.page.getByTestId(\"search-empty\");\n  }\n\n  async typeSearch(text: string): Promise<void> {\n    await this.searchBox().fill(text);\n  }\n\n  async chooseCategory(category: string): Promise<void> {\n    await this.categoryMenu().selectOption(category);\n  }\n\n  async clear(): Promise<void> {\n    await this.page.getByTestId(\"search-clear\").click();\n  }\n}\n",
+  "tests/search.spec.ts": "import { test, expect } from \"@playwright/test\";\nimport { SearchPage } from \"../pages/search-page\";\nimport { CATEGORIES, TOOLS } from \"../data/tools\";\n\n// Tool names and categories come from the data, by catalogue position.\nconst [drill, orbitalSander, jigsaw, clawHammer, handSaw, socketSet, spiritLevel, tapeMeasure, laserLevel, hedgeTrimmer] =\n  TOOLS.map((tool) => tool.name);\nconst [power] = CATEGORIES;\n\nlet search: SearchPage;\n\ntest.beforeEach(async ({ page }) => {\n  search = new SearchPage(page);\n  await search.open();\n});\n\ntest(\"SEARCH-1: lists all tools in catalogue order at first\", { tag: \"@search\" }, async () => {\n  await expect(search.count()).toHaveText(`${TOOLS.length} tools`);\n  await expect(search.results()).toHaveText(TOOLS.map((tool) => tool.name));\n});\n\ntest(\"SEARCH-2: keeps tools whose name contains the text, anywhere in the name\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"ammer\");\n  await expect(search.count()).toHaveText(\"1 tool\");\n  await expect(search.results()).toHaveText([clawHammer]);\n});\n\ntest(\"SEARCH-2: keeps tools whose name contains the text in the middle of the name\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"drill\");\n  await expect(search.count()).toHaveText(\"1 tool\");\n  await expect(search.results()).toHaveText([drill]);\n});\n\ntest(\"SEARCH-2: matches upper case text against names in title case\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"LEVEL\");\n  await expect(search.count()).toHaveText(\"2 tools\");\n  await expect(search.results()).toHaveText([spiritLevel, laserLevel]);\n});\n\ntest(\"SEARCH-2: matches lower case text against names in title case\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"hand\");\n  await expect(search.count()).toHaveText(\"1 tool\");\n  await expect(search.results()).toHaveText([handSaw]);\n});\n\ntest(\"SEARCH-2: ignores spaces before and after the text\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\" saw \");\n  await expect(search.count()).toHaveText(\"2 tools\");\n  await expect(search.results()).toHaveText([jigsaw, handSaw]);\n});\n\ntest(\"SEARCH-2: text of only spaces shows all tools\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"   \");\n  await expect(search.count()).toHaveText(`${TOOLS.length} tools`);\n  await expect(search.results()).toHaveText(TOOLS.map((tool) => tool.name));\n});\n\ntest(\"SEARCH-3: shows only the tools in the chosen category\", { tag: \"@search\" }, async () => {\n  await search.chooseCategory(power);\n  await expect(search.count()).toHaveText(\"3 tools\");\n  await expect(search.results()).toHaveText([drill, orbitalSander, jigsaw]);\n});\n\ntest(\"SEARCH-3: shows only tools that match both the text and the category\", { tag: \"@search\" }, async () => {\n  await search.chooseCategory(power);\n  await search.typeSearch(\"saw\");\n  // \"Hand Saw\" matches the text but is not Power; \"Cordless Drill\" is Power but does not match the text.\n  await expect(search.count()).toHaveText(\"1 tool\");\n  await expect(search.results()).toHaveText([jigsaw]);\n});\n\ntest(\"SEARCH-4: says \\\"1 tool\\\" for one match\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"drill\");\n  await expect(search.count()).toHaveText(\"1 tool\");\n});\n\ntest(\"SEARCH-4: says \\\"2 tools\\\" for two matches\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"saw\");\n  await expect(search.count()).toHaveText(\"2 tools\");\n});\n\ntest(\"SEARCH-4: says \\\"5 tools\\\" for five matches\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"t\");\n  await expect(search.count()).toHaveText(\"5 tools\");\n  await expect(search.results()).toHaveText([orbitalSander, socketSet, spiritLevel, tapeMeasure, hedgeTrimmer]);\n});\n\ntest(\"SEARCH-4: says \\\"0 tools\\\" when nothing matches\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"xyz\");\n  await expect(search.count()).toHaveText(\"0 tools\");\n});\n\ntest(\"SEARCH-5: shows \\\"No tools found\\\" when nothing matches\", { tag: \"@search\" }, async () => {\n  await expect(search.emptyMessage()).toBeHidden();\n  await search.typeSearch(\"xyz\");\n  await expect(search.emptyMessage()).toHaveText(\"No tools found\");\n  await expect(search.results()).toHaveCount(0);\n});\n\ntest(\"SEARCH-5: hides \\\"No tools found\\\" again once something matches\", { tag: \"@search\" }, async () => {\n  await search.typeSearch(\"xyz\");\n  await expect(search.emptyMessage()).toHaveText(\"No tools found\");\n  await search.typeSearch(\"drill\");\n  await expect(search.count()).toHaveText(\"1 tool\");\n  await expect(search.emptyMessage()).toBeHidden();\n});\n\ntest(\"SEARCH-6: empties the search box, sets the category to All and lists every tool\", { tag: \"@search\" }, async () => {\n  await search.chooseCategory(power);\n  await search.typeSearch(\"saw\");\n  await expect(search.count()).toHaveText(\"1 tool\");\n\n  await search.clear();\n\n  await expect(search.count()).toHaveText(`${TOOLS.length} tools`);\n  await expect(search.results()).toHaveText(TOOLS.map((tool) => tool.name));\n  await expect(search.searchBox()).toHaveValue(\"\");\n  await expect(search.categoryMenu()).toHaveValue(\"All\");\n});\n"
+ },
+ "verdict": {
+  "tests": 16,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "clear-category"
+  ],
+  "missed": [
+   "stuck-empty"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
