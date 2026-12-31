@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci && npx playwright install --with-deps chromium-headless-shell
-      - run: npm run score -- --update --shard ${{ matrix.shard }}/10
+      - run: npm run score -- --update --shard ${{ matrix.shard }}/20
       - run: git diff --binary > shard-${{ matrix.shard }}.patch
       - uses: actions/upload-artifact@v4
         with: { name: "shard-${{ matrix.shard }}", path: "shard-${{ matrix.shard }}.patch" }

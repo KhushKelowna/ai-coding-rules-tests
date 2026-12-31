@@ -13,15 +13,22 @@ interface Copy {
   only?: string[];
 }
 
+/**
+ * Browsers at once. A busy machine makes good tests fail, so a verdict comes from runs with a processor to spare for each browser
+ * on CI's 4 processors. The first round on the copies with a bug may be crowded: only what fails there is run again.
+ */
+const QUIET = 2;
+const CROWDED = 4;
+
 /** Same settings as the agent's own runs, for several copies at once. */
-async function runOn(dir: string, copies: readonly Copy[], times: number): Promise<Outcome> {
+async function runOn(dir: string, copies: readonly Copy[], times: number, workers: number): Promise<Outcome> {
   const projects = copies.map(({ name, url, only }) => {
     const grep = only ? `, grep: new RegExp(${JSON.stringify(only.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"))})` : "";
     return `{ name: ${JSON.stringify(name)}, repeatEach: ${times}, use: { baseURL: ${JSON.stringify(url)} }${grep} }`;
   });
   await writeFile(
     join(dir, "check.config.ts"),
-    `import { defineConfig } from "@playwright/test";\nexport default defineConfig({ testDir: "tests", timeout: 15_000, expect: { timeout: 3_000 }, use: { actionTimeout: 3_000 }, fullyParallel: true, workers: ${process.env["CHECK_WORKERS"] ?? "8"}, retries: 0, reporter: "json", projects: [${projects.join(", ")}] });\n`,
+    `import { defineConfig } from "@playwright/test";\nexport default defineConfig({ testDir: "tests", timeout: 15_000, expect: { timeout: 3_000 }, use: { actionTimeout: 3_000 }, fullyParallel: true, workers: ${workers}, retries: 0, reporter: "json", projects: [${projects.join(", ")}] });\n`,
   );
   const { stdout, stderr, stopped } = await playwright(dir, ["--config", "check.config.ts"], {}, 10 * 60_000);
   if (stopped) throw new Error("The checks took over 10 minutes");
@@ -37,15 +44,20 @@ export async function checkSuite(story: Story, files: Files): Promise<Verdict> {
   const [dir, sites] = await Promise.all([makeProject(null, files), Promise.all(names.map((copy) => serve(copy, story.id)))]);
   try {
     const copies = names.map((name, i): Copy => ({ name, url: sites[i]?.url ?? "" }));
-    const first = await runOn(dir, copies, 1);
-    if (Object.keys(first).length === 0) return judge(story, first, files);
-    // Every test again on the correct copies. On a copy with a bug, only the tests that failed: the others can't catch it (REQ-CHECK-007).
-    const again = copies.flatMap((copy): Copy[] => {
-      if ((CORRECT as readonly string[]).includes(copy.name)) return [copy];
-      const failed = Object.entries(first[copy.name] ?? {}).filter(([test, runs]) => !runs[0] && first["correct"]?.[test]?.[0]);
-      return failed.length === 0 ? [] : [{ ...copy, only: failed.map(([test]) => test.replace(/^\S+:\d+ /, "")) }];
+    const isCorrect = (copy: Copy) => (CORRECT as readonly string[]).includes(copy.name);
+    const correct = await runOn(dir, copies.filter(isCorrect), RUNS, QUIET);
+    const good = Object.entries(correct["correct"] ?? {}).filter(([, runs]) => runs.every(Boolean)).map(([test]) => test);
+    if (good.length === 0) return judge(story, correct, files);
+    const titles = (tests: readonly string[]) => tests.map((test) => test.replace(/^\S+:\d+ /, ""));
+    const bugs = copies.filter((copy) => !isCorrect(copy));
+    const first = await runOn(dir, bugs.map((copy) => ({ ...copy, only: titles(good) })), 1, CROWDED);
+    // Tests that pass on a copy with a bug can't catch it, so only those that failed run again (REQ-CHECK-007).
+    const again = bugs.flatMap((copy): Copy[] => {
+      const failed = good.filter((test) => first[copy.name]?.[test]?.[0] === false);
+      return failed.length === 0 ? [] : [{ ...copy, only: titles(failed) }];
     });
-    return judge(story, mergeRuns(first, await runOn(dir, again, RUNS - 1)), files);
+    const rest = again.length === 0 ? {} : await runOn(dir, again, RUNS - 1, QUIET);
+    return judge(story, { ...correct, ...mergeRuns(first, rest) }, files);
   } finally {
     for (const site of sites) site.close();
     await rm(dir, { recursive: true, force: true });

@@ -40,6 +40,9 @@ agent's work better, and blocks a change to them that makes it worse.
   once is wrong, and one that fails on the slower or restyled copy even once is a false alarm. A bug counts as caught only when the
   same good test fails on it all 3 times, so luck earns nothing. This rule was added after the first 90 sessions, when checking them
   again gave a few different results, and all sessions were checked again with it.
+- **REQ-CHECK-008** A verdict doesn't depend on how busy the machine is: the runs that decide it use two browsers at a time on four
+  processors. Before this rule there were eight, and scoring the same sessions twice moved the results by up to 8 points. All sessions were scored
+  again with it, before the findings were published.
 
 ## Runs (REQ-RUN)
 
@@ -65,10 +68,11 @@ agent's work better, and blocks a change to them that makes it worse.
   fewer than three for each story.
 - **REQ-GATE-004** The gate protects `rules/clear.md`, which stands for the team's current file. A pull request that changes
   it is compared with the version on `main`.
-- **REQ-GATE-005** The gate is tried on real sessions. The results say whether it blocks `quick`, and whether repeats of one rule file
-  are ever taken for a difference.
+- **REQ-GATE-005** The gate is tried on real sessions. The results say whether it blocks `quick`, and how often two halves
+  of one rule file's sessions are taken for a difference.
 
 ## Results page (REQ-SITE)
 
 - **REQ-SITE-001** Every number on the page is worked out from the saved sessions when the page is built.
 - **REQ-SITE-002** The page says what the results do not show.
+- **REQ-SITE-003** The written findings name a comparison and its result. The build stops when the saved sessions no longer show it.
