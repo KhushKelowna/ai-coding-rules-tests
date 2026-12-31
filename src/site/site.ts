@@ -52,17 +52,23 @@ ${HOUSE_RULE_IDS.map((id) => `<tr><th>${esc(HOUSE_RULES[id])}</th>${rows.map((r)
 const chance = (p: number) => (p < 0.001 ? "less than 1 in 1,000" : `about 1 in ${Math.round(1 / p).toLocaleString("en")}`);
 function verdictCard(title: string, result: GateResult): string {
   return `<article class="${result.pass ? "pass" : "blocked"}"><h3>${title}</h3><p class="stamp">${result.pass ? "✓ Allowed" : "✕ Blocked"}</p>
-${result.changes.map((c) => `<p><b>${MEASURE_TEXT[c.measure].name}</b> ${percent(c.before)} → ${percent(c.after)}<br><small>${c.result === "no clear difference" ? "No clear difference" : `Clearly ${c.result}. Luck alone does this ${chance(c.chance)} times.`}</small></p>`).join("")}</article>`;
+${result.changes.map((c) => `<p><b>${MEASURE_TEXT[c.measure].name}</b> ${percent(c.before)} → ${percent(c.after)}<br><small>${c.result === "no clear difference" ? "No clear difference" : `Clearly ${c.result}. The odds of this by luck: ${chance(c.chance)}.`}</small></p>`).join("")}</article>`;
 }
 
-/** How often one repeat of a rule file is called better or worse than another repeat of the same file (REQ-GATE-005). */
+/** Every way to pick `size` of the items. */
+const picks = <T>(items: readonly T[], size: number): T[][] =>
+  size === 0 ? [[]] : items.flatMap((item, i) => picks(items.slice(i + 1), size - 1).map((rest) => [item, ...rest]));
+
+/** How often one half of a rule file's repeats is called better or worse than the other half (REQ-GATE-005). */
 export function selfTest(rows: readonly Row[]): { pairs: number; wrong: number } {
   let pairs = 0;
   let wrong = 0;
   for (const { sessions } of rows) {
     const repeats = [...new Set(sessions.map((s) => s.repeat))];
-    for (const a of repeats) for (const b of repeats) {
-      const changes = a < b ? compareRules(sessions.filter((s) => s.repeat === a), sessions.filter((s) => s.repeat === b)) : null;
+    const halves = picks(repeats, Math.floor(repeats.length / 2));
+    for (const [i, a] of halves.entries()) for (const b of halves.slice(i + 1)) {
+      if (a.some((r) => b.includes(r))) continue;
+      const changes = compareRules(sessions.filter((s) => a.includes(s.repeat)), sessions.filter((s) => b.includes(s.repeat)));
       if (!changes) continue;
       pairs += changes.length;
       wrong += changes.filter((c) => c.result !== "no clear difference").length;
@@ -86,8 +92,9 @@ export function page(sessions: readonly Session[], rules: Rules, models: readonl
   if (!main) throw new Error("No model has results");
   const rows = rowsOf(sessions, rules, main);
   const of = (set: RuleSet) => rows.find((r) => r.set === set)?.sessions ?? [];
-  const self = selfTest(rows);
   const others = models.slice(1).map((m) => ({ m, rows: rowsOf(sessions, rules, m) }));
+  const gated = [{ m: main, rows }, ...others].map(({ m, rows: theirs }) => ({ m, of: (set: RuleSet) => theirs.find((r) => r.set === set)?.sessions ?? [] }));
+  const self = selfTest(rows);
   const example = (set: RuleSet) => of(set).find((s) => s.story === "borrow" && s.repeat === 1);
   const shown = ([["none", example("none")], ["clear", example("clear")]] as const).flatMap(([set, s]) => (s ? [{ set, code: s.files["tests/borrow.spec.ts"] ?? "" }] : []));
   return `<!doctype html>
@@ -124,8 +131,8 @@ ${ruleTable(rows)}
 <section class="band tint"><div>
 <h2>The check that blocks worse rules</h2>
 <p>A pull request that edits the team’s rules is compared with the version in use. It is blocked if the new rules are clearly worse on any measure, or if they haven’t been measured. These are its answers on the real sessions.</p>
-<div class="three cards">${verdictCard("From Clear to Quick", gate(of("clear"), of("quick")))}${verdictCard("From Clear to Long", gate(of("clear"), of("long")))}${verdictCard("From Vague to Clear", gate(of("vague"), of("clear")))}</div>
-<p class="small">False alarms: repeats of the same rules were compared with each other, and ${self.wrong} of ${self.pairs} comparisons were called a difference.</p>
+${gated.map(({ m, of }) => `${gated.length > 1 ? `<h3 class="with">With ${MODEL_NAMES[m]}</h3>` : ""}<div class="three cards">${verdictCard("From Clear to Quick", gate(of("clear"), of("quick")))}${verdictCard("From Clear to Long", gate(of("clear"), of("long")))}${verdictCard("From Vague to Clear", gate(of("vague"), of("clear")))}</div>`).join("\n")}
+<p class="small">False alarms, with ${MODEL_NAMES[main]}: for each rule file, half of the sessions were compared with the other half in every possible way, and ${self.wrong} of ${self.pairs} comparisons were called a difference.</p>
 </div></section>
 ${others.map(({ m, rows: theirs }) => `<section class="band"><div><h2>The same test with ${MODEL_NAMES[m]}</h2><div class="three">${MEASURES.map((x) => bars(theirs, x)).join("")}</div>${cost(theirs)}</div></section>`).join("\n")}
 <section class="band"><div>
@@ -146,6 +153,10 @@ ${RULE_SETS.filter((s) => rules[s] !== null).map((s) => `<details><summary>${SET
 <li>It is one small, made-up project and one kind of work: writing browser tests from a written story. Other work may need other rules.</li>
 <li>The project had no older tests to copy from. In a project full of good examples, rules would add less.</li>
 <li>The clear rules and the checks were written by the same author, so the rules name what the checks look for. The bugs were planted before the first run. The tips describe some of the same kinds of mistakes, such as a wrong limit or a message that stays, but no bug itself.</li>
+<li>The number of Haiku sessions was doubled once, after the first 90 were too few to call most differences in bugs. The scoring also became stricter then: a bug counts only if the same test catches it three times out of three. All sessions were scored again.</li>
+<li>They were then scored once more. The first machine ran so many browsers at once that good tests failed, and scoring the same sessions twice moved results by up to 8 points. The final scores come from two browsers at a time, and the build checks that a second scoring agrees.</li>
+<li>With three measures, ten pairs of rule files and two models there are 60 comparisons. At a limit of 1 in 50, one of them could be called clear by luck.</li>
+<li>One story was unclear. It says the waitlist “is saved a moment after each change”, but the page forgets the list on a reload. A few suites with no rules or vague ones tested that and were marked wrong, which lowers their “Tests that hold up” a little unfairly.</li>
 <li>“No clear difference” means this many sessions couldn’t tell. It doesn’t mean the two are equal.</li>
 </ul>
 <p>Every session, with the files Claude wrote, is in <a href="https://github.com/KhushKelowna/ai-coding-rules-tests">the repository</a>. The build runs all of the tests again and compares the results.</p>

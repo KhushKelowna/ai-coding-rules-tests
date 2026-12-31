@@ -68,3 +68,4 @@ a { color: var(--lead); }
   .board { gap: 1.1rem; }
 }
 @media (forced-colors: active) { .pegs i, .key i, .bar i { border: 1px solid; } .pegs i.all, .key i.all, .bar i { background: CanvasText; forced-color-adjust: none; } }
+h3.with { margin: 2rem 0 -.5rem; }
