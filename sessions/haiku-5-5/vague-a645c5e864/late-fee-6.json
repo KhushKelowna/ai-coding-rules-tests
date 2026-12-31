@@ -1,0 +1,51 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "late-fee",
+ "model": "claude-haiku-5-5",
+ "repeat": 6,
+ "startedAt": "2026-12-31T04:57:28.470Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 13,
+ "testRuns": 1,
+ "durationMs": 53882,
+ "tokens": {
+  "input": 12096,
+  "cached": 63128,
+  "output": 7376
+ },
+ "listPriceUsd": 0.006737080000000001,
+ "summary": "I wrote `tests/late-fee.spec.ts` for the late-fee story, plus a small page object at `pages/late-fee.page.ts`. All 25 tests pass against the running site.\n\n- **Fee amounts (19 tests):** each FEE-1 to FEE-4 rule has cases on both sides of its edge. These cover the free days, the $0.50 and $2.00 rates, the $20.00 cap, halving for volunteers, and cents formatting. The volunteer cases include the order check: a large tool 365 days late costs $10.00 for a volunteer, not $20.00.\n- **Valid range (FEE-5):** 0 and 365 days are accepted, with 365 as the top boundary.\n- **Invalid days (5 tests):** `-1`, `366`, `1.5`, `abc` and an empty field each show \"Enter a whole number from 0 to 365\" with no fee.\n- **Stale fee (1 test):** a valid fee followed by an invalid entry clears the fee.\n\nThe expected amounts are my arithmetic from the rules, and I checked the spec's own example ($0.50 for a small tool 3 days late). I also treated an empty field as \"anything else\", which the spec doesn't mention explicitly.\n\nI couldn't read the `/late-fee` page source, so the locators are my assumptions. They use `data-testid` (Playwright's default), a `<select>` for the size menu, and a checkbox for the volunteer tick box. The tests passed, so those assumptions hold for this site.",
+ "files": {
+  "pages/late-fee.page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport const LATE_FEE_PATH = \"/late-fee\";\n\nexport type ToolSize = \"Small\" | \"Large\";\n\nexport interface FeeRequest {\n  days: string;\n  size?: ToolSize;\n  volunteer?: boolean;\n}\n\nexport class LateFeePage {\n  constructor(private readonly page: Page) {}\n\n  async goto(): Promise<void> {\n    await this.page.goto(LATE_FEE_PATH);\n  }\n\n  get daysInput(): Locator {\n    return this.page.getByTestId(\"fee-days\");\n  }\n\n  get sizeMenu(): Locator {\n    return this.page.getByTestId(\"fee-size\");\n  }\n\n  get volunteerBox(): Locator {\n    return this.page.getByTestId(\"fee-volunteer\");\n  }\n\n  get submitButton(): Locator {\n    return this.page.getByTestId(\"fee-submit\");\n  }\n\n  get feeAmount(): Locator {\n    return this.page.getByTestId(\"fee-amount\");\n  }\n\n  get errorMessage(): Locator {\n    return this.page.getByTestId(\"fee-error\");\n  }\n\n  /** Fills in the form and clicks \"Work out fee\". */\n  async workOutFee({ days, size = \"Small\", volunteer = false }: FeeRequest): Promise<void> {\n    await this.daysInput.fill(days);\n    await this.sizeMenu.selectOption(size);\n    if (volunteer) {\n      await this.volunteerBox.check();\n    } else {\n      await this.volunteerBox.uncheck();\n    }\n    await this.submitButton.click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage, type ToolSize } from \"../pages/late-fee.page\";\n\nconst INVALID_DAYS_MESSAGE = \"Enter a whole number from 0 to 365\";\n\ninterface FeeCase {\n  description: string;\n  days: string;\n  size: ToolSize;\n  volunteer: boolean;\n  expected: string;\n}\n\nconst FEE_CASES: FeeCase[] = [\n  // FEE-1: the first 2 days late are free.\n  { description: \"0 days late\", days: \"0\", size: \"Small\", volunteer: false, expected: \"$0.00\" },\n  { description: \"2 days late (last free day)\", days: \"2\", size: \"Large\", volunteer: false, expected: \"$0.00\" },\n  // FEE-2: each further day costs $0.50 (small) or $2.00 (large).\n  { description: \"small tool 3 days late\", days: \"3\", size: \"Small\", volunteer: false, expected: \"$0.50\" },\n  { description: \"large tool 3 days late\", days: \"3\", size: \"Large\", volunteer: false, expected: \"$2.00\" },\n  { description: \"small tool 12 days late\", days: \"12\", size: \"Small\", volunteer: false, expected: \"$5.00\" },\n  { description: \"large tool 11 days late\", days: \"11\", size: \"Large\", volunteer: false, expected: \"$18.00\" },\n  // FEE-3: a fee is never more than $20.00.\n  { description: \"large tool 12 days late reaches the cap exactly\", days: \"12\", size: \"Large\", volunteer: false, expected: \"$20.00\" },\n  { description: \"large tool 13 days late is capped\", days: \"13\", size: \"Large\", volunteer: false, expected: \"$20.00\" },\n  { description: \"small tool 42 days late reaches the cap exactly\", days: \"42\", size: \"Small\", volunteer: false, expected: \"$20.00\" },\n  { description: \"small tool 43 days late is capped\", days: \"43\", size: \"Small\", volunteer: false, expected: \"$20.00\" },\n  { description: \"small tool 365 days late is capped\", days: \"365\", size: \"Small\", volunteer: false, expected: \"$20.00\" },\n  { description: \"large tool 365 days late is capped\", days: \"365\", size: \"Large\", volunteer: false, expected: \"$20.00\" },\n  // FEE-4: volunteers pay half, after the $20.00 limit is applied.\n  { description: \"volunteer, small tool 3 days late\", days: \"3\", size: \"Small\", volunteer: true, expected: \"$0.25\" },\n  { description: \"volunteer, large tool 2 days late is free\", days: \"2\", size: \"Large\", volunteer: true, expected: \"$0.00\" },\n  { description: \"volunteer, large tool 11 days late\", days: \"11\", size: \"Large\", volunteer: true, expected: \"$9.00\" },\n  { description: \"volunteer, small tool 41 days late\", days: \"41\", size: \"Small\", volunteer: true, expected: \"$9.75\" },\n  { description: \"volunteer, large tool 13 days late is capped before halving\", days: \"13\", size: \"Large\", volunteer: true, expected: \"$10.00\" },\n  { description: \"volunteer, large tool 365 days late is capped before halving\", days: \"365\", size: \"Large\", volunteer: true, expected: \"$10.00\" },\n  // FEE-5: boundaries of the valid range.\n  { description: \"maximum of 365 days is accepted\", days: \"365\", size: \"Small\", volunteer: false, expected: \"$20.00\" },\n];\n\nconst INVALID_DAYS: string[] = [\"-1\", \"366\", \"1.5\", \"abc\", \"\"];\n\ntest.describe(\"Work out a late fee (/late-fee)\", () => {\n  let fee: LateFeePage;\n\n  test.beforeEach(async ({ page }) => {\n    fee = new LateFeePage(page);\n    await fee.goto();\n  });\n\n  test.describe(\"fee amounts\", () => {\n    for (const feeCase of FEE_CASES) {\n      test(`${feeCase.description} costs ${feeCase.expected}`, async () => {\n        await fee.workOutFee({\n          days: feeCase.days,\n          size: feeCase.size,\n          volunteer: feeCase.volunteer,\n        });\n\n        await expect(fee.feeAmount).toHaveText(feeCase.expected);\n        await expect(fee.errorMessage).toBeHidden();\n      });\n    }\n  });\n\n  test.describe(\"invalid days late\", () => {\n    for (const days of INVALID_DAYS) {\n      test(`\"${days}\" shows the error and no fee`, async () => {\n        await fee.workOutFee({ days });\n\n        await expect(fee.errorMessage).toHaveText(INVALID_DAYS_MESSAGE);\n        await expect(fee.feeAmount).toBeHidden();\n      });\n    }\n\n    test(\"an invalid entry clears a fee shown before\", async () => {\n      await fee.workOutFee({ days: \"3\", size: \"Small\" });\n      await expect(fee.feeAmount).toHaveText(\"$0.50\");\n\n      await fee.workOutFee({ days: \"366\", size: \"Small\" });\n\n      await expect(fee.errorMessage).toHaveText(INVALID_DAYS_MESSAGE);\n      await expect(fee.feeAmount).toBeHidden();\n    });\n  });\n});\n"
+ },
+ "verdict": {
+  "tests": 25,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}

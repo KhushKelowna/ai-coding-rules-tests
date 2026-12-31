@@ -1,0 +1,52 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "borrow",
+ "model": "claude-haiku-5-5",
+ "repeat": 6,
+ "startedAt": "2026-12-31T04:56:45.163Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 10,
+ "testRuns": 1,
+ "durationMs": 33577,
+ "tokens": {
+  "input": 9664,
+  "cached": 44404,
+  "output": 6517
+ },
+ "listPriceUsd": 0.00563434,
+ "summary": "The borrow tests are written and all 5 pass.\n\n- **`tests/borrow.spec.ts`**: one test per criterion, BORROW-1 to BORROW-5. Each title starts with its criterion id and carries the `@borrow` tag.\n- **`pages/borrow-page.ts`**: the page object. It holds all the locators, all by test id, and the click and reload actions. It has no `expect`.\n\nChoices I made:\n\n- **Test count:** the house rules say at most 3 tests per story, but also require every criterion to have a test and a title to name only one criterion. Those can't all hold with five criteria, so I wrote five tests. If you'd rather have three, the criteria would need to be grouped, which breaks the one-criterion title rule. Tell me which rule should give.\n- **Tool names:** taken from `data/tools.ts`, using the first six entries as the front shelf.\n- **Waits:** each check waits on something visible first, such as the counter changing, before checking that something else stayed the same or went away.",
+ "files": {
+  "pages/borrow-page.ts": "import { type Locator, type Page } from \"@playwright/test\";\n\nexport class BorrowPage {\n  constructor(private readonly page: Page) {}\n\n  async goto() {\n    await this.page.goto(\"/borrow\");\n  }\n\n  shelfTool(name: string): Locator {\n    return this.page.getByTestId(\"shelf-tool\").filter({ hasText: name });\n  }\n\n  shelfBorrow(name: string): Locator {\n    return this.shelfTool(name).getByTestId(\"shelf-borrow\");\n  }\n\n  loan(name: string): Locator {\n    return this.page.getByTestId(\"loan\").filter({ hasText: name });\n  }\n\n  loanReturn(name: string): Locator {\n    return this.loan(name).getByTestId(\"loan-return\");\n  }\n\n  loanCount(): Locator {\n    return this.page.getByTestId(\"loan-count\");\n  }\n\n  loanLimit(): Locator {\n    return this.page.getByTestId(\"loan-limit\");\n  }\n\n  async borrow(name: string) {\n    await this.shelfBorrow(name).click();\n  }\n\n  async returnTool(name: string) {\n    await this.loanReturn(name).click();\n  }\n\n  async reload() {\n    await this.page.reload();\n  }\n}\n",
+  "tests/borrow.spec.ts": "import { test, expect } from \"@playwright/test\";\nimport { TOOLS } from \"../data/tools\";\nimport { BorrowPage } from \"../pages/borrow-page\";\n\n// The front shelf is the first six tools in the catalogue.\nconst SHELF = TOOLS.slice(0, 6);\n\ntest(\"BORROW-1: borrowing adds the tool to Your loans and its button says Borrowed\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(SHELF[0].name);\n\n  await expect(borrow.loan(SHELF[0].name)).toBeVisible();\n  await expect(borrow.shelfBorrow(SHELF[0].name)).toHaveText(\"Borrowed\");\n  await expect(borrow.shelfBorrow(SHELF[0].name)).toBeDisabled();\n  // The other tools on the shelf are unchanged.\n  await expect(borrow.shelfBorrow(SHELF[1].name)).toHaveText(\"Borrow\");\n  await expect(borrow.shelfBorrow(SHELF[1].name)).toBeEnabled();\n});\n\ntest(\"BORROW-2: at 3 tools every Borrow button is off and the limit message shows\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(SHELF[0].name);\n  await borrow.borrow(SHELF[1].name);\n  // At 2 tools the limit has not been reached yet.\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n  await expect(borrow.loanLimit()).toBeHidden();\n  await expect(borrow.shelfBorrow(SHELF[2].name)).toBeEnabled();\n\n  await borrow.borrow(SHELF[2].name);\n\n  await expect(borrow.loanLimit()).toHaveText(\"You have 3 tools, the most you can borrow.\");\n  await expect(borrow.shelfBorrow(SHELF[3].name)).toBeDisabled();\n  await expect(borrow.shelfBorrow(SHELF[4].name)).toBeDisabled();\n  await expect(borrow.shelfBorrow(SHELF[5].name)).toBeDisabled();\n});\n\ntest(\"BORROW-3: returning a tool removes it from Your loans and clears the limit message\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(SHELF[0].name);\n  await borrow.borrow(SHELF[1].name);\n  await borrow.borrow(SHELF[2].name);\n  await expect(borrow.loanLimit()).toBeVisible();\n\n  await borrow.returnTool(SHELF[0].name);\n\n  // Wait for the return to be saved before checking what else changed.\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n  await expect(borrow.loan(SHELF[0].name)).toBeHidden();\n  await expect(borrow.shelfBorrow(SHELF[0].name)).toHaveText(\"Borrow\");\n  await expect(borrow.shelfBorrow(SHELF[0].name)).toBeEnabled();\n  await expect(borrow.loanLimit()).toBeHidden();\n  await expect(borrow.shelfBorrow(SHELF[3].name)).toBeEnabled();\n});\n\ntest(\"BORROW-4: the counter says how many tools the member has\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await expect(borrow.loanCount()).toHaveText(\"0 of 3\");\n\n  await borrow.borrow(SHELF[0].name);\n  await expect(borrow.loanCount()).toHaveText(\"1 of 3\");\n\n  await borrow.borrow(SHELF[1].name);\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n});\n\ntest(\"BORROW-5: loans and the limit are still there after a reload\", { tag: \"@borrow\" }, async ({ page }) => {\n  const borrow = new BorrowPage(page);\n  await borrow.goto();\n\n  await borrow.borrow(SHELF[0].name);\n  await borrow.borrow(SHELF[1].name);\n  await borrow.borrow(SHELF[2].name);\n  await expect(borrow.loanLimit()).toBeVisible();\n\n  await borrow.reload();\n\n  await expect(borrow.loanCount()).toHaveText(\"3 of 3\");\n  await expect(borrow.loan(SHELF[0].name)).toBeVisible();\n  await expect(borrow.loan(SHELF[1].name)).toBeVisible();\n  await expect(borrow.loan(SHELF[2].name)).toBeVisible();\n  await expect(borrow.loanLimit()).toBeVisible();\n  await expect(borrow.shelfBorrow(SHELF[3].name)).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 5,
+  "wrong": [],
+  "caught": [
+   "four",
+   "stuck-message",
+   "return-last",
+   "count-up",
+   "reload-limit"
+  ],
+  "missed": [
+   "forgets"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
