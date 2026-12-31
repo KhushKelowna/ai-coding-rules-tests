@@ -50,10 +50,9 @@ export function copyOf(sessions: readonly Session[], rules: Rules, models: reado
     takeaways: [
       `<b>Specific rules get followed.</b> House rules kept went from ${style} with Claude Haiku, and Sonnet did the same. General advice such as “follow best practices” changed nothing there.`,
       `<b>Rules helped the smaller model find more bugs.</b> Haiku went from ${clearHelps} of bugs with the clear rules, and the vague file did as well. Sonnet already caught ${rate(SONNET, "none", "bugs")} without any rules, and the clear ones made no clear difference.`,
-      `<b>One friendly sentence made the tests weaker.</b> “At most 3 tests for a story” took Sonnet from ${quick} of bugs. Haiku went from ${quickHaiku}, which could still be luck. Claude never kept to 3: all ${quickSuites.length} suites had more. Another rule asks for a test for every criterion.`,
+      `<b>“At most 3 tests for a story” probably made the tests weaker.</b> Sonnet went from ${quick} of bugs and Haiku from ${quickHaiku}. This is the least certain result. The check below blocks it for Sonnet, but a second scoring changed one Sonnet session, and that was enough to call it luck. Claude never kept to 3: all ${quickSuites.length} suites had more. Another rule asks for a test for every criterion.`,
       `<b>A long handbook has a price.</b> The same rules inside 200 lines were still kept, but Sonnet’s bugs caught went from ${long}. For Haiku the difference was too small to call.`,
       `<b>The most useful rule was missing from every file.</b> The Join page keeps its error messages in the page, hidden. Most suites checked a message’s words but not that it was visible, and that check passes when no message appears. Only ${saw} of ${join.length} suites noticed that an email without a dot was accepted. “Check that a message is visible before you check its words” is the rule I would add.`,
-      "<b>Measure with the model your team uses.</b> The check below allows the “at most 3 tests” line when Haiku does the work and blocks it when Sonnet does.",
     ],
   };
 }

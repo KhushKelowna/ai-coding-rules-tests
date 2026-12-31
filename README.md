@@ -24,8 +24,9 @@ house rules checked by reading the code.
 
 - Specific rules were followed almost every time. General advice did nothing for style.
 - Rules helped Haiku catch more bugs, whether they were vague or clear. Sonnet did well without any.
-- With Sonnet, "at most 3 tests" and the long handbook both made the tests clearly weaker, and the gate blocks them. With Haiku the
-  drops were too small to tell from luck, so it allows them. Measure with the model your team uses.
+- The long handbook made Sonnet's tests clearly weaker, and the gate blocks it. For Haiku the drop was too small to tell from luck.
+- "At most 3 tests" probably made them weaker too, for both models. The gate blocks it for Sonnet, but that is a close call: when all
+  sessions were scored a second time, one Sonnet session came out differently and the answer became "no clear difference".
 - Only 2 of 45 test suites for the Join page noticed that an email without a dot was accepted. Most checked an error message's words
   but not that it was visible. No rule file mentioned that.
 
@@ -39,7 +40,7 @@ not been measured. The gate reads saved sessions and calls no model.
 
 ```
 npm ci && npx playwright install chromium-headless-shell
-npm run gate -- --base clear --candidate quick --model claude-sonnet-5-6    # blocked
+npm run gate -- --base clear --candidate long --model claude-sonnet-5-6    # blocked
 npm run validate     # proves the hidden checks with a reference suite for each page
 npm run score        # prints the results
 npm run site         # builds the results page into site/
@@ -48,7 +49,7 @@ npm run site         # builds the results page into site/
 ## How the scores are kept honest
 
 - Every session, with the files Claude wrote, is in `sessions/`. They are records and are never edited by hand.
-- CI runs all of their tests again and fails if more than 1 in 10 sessions come out differently.
+- CI runs all of their tests again and fails if more than 1 in 10 sessions come out differently. The first time, 13 of 270 did.
 - A bug counts as caught only when the same good test finds it three times out of three.
 - The scoring changed twice after the first results, because scoring the same sessions again gave different answers. The cause was a
   test machine that ran too many browsers at once. Both changes are in [the requirements](docs/requirements.md) (REQ-CHECK-007 and 008),
