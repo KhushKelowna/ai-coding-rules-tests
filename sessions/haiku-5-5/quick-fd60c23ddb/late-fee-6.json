@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "late-fee",
+ "model": "claude-haiku-5-5",
+ "repeat": 6,
+ "startedAt": "2026-12-31T05:04:15.298Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 9,
+ "testRuns": 1,
+ "durationMs": 35723,
+ "tokens": {
+  "input": 8990,
+  "cached": 44722,
+  "output": 6751
+ },
+ "listPriceUsd": 0.00561972,
+ "summary": "The late-fee tests are written and all 6 pass against the running site.\n\nFiles:\n- `tests/late-fee.spec.ts`: one test per criterion, FEE-1 to FEE-6, each tagged `@late-fee`.\n- `pages/late-fee-page.ts`: locators through `getByTestId` only, plus the actions. It has no assertions.\n\nWhat each test checks:\n- **FEE-1:** 2 days late, small, shows \"$0.00\".\n- **FEE-2:** 3 days late shows \"$0.50\" for small, then \"$2.00\" for large.\n- **FEE-3:** large tool, 11 days shows \"$18.00\" (under the cap), then 13 days shows \"$20.00\" (capped).\n- **FEE-4:** volunteer, large, 365 days shows \"$10.00\". Halving after the cap gives $10.00, while halving before the cap would give $20.00.\n- **FEE-5:** a fee of \"$0.50\" is shown first. 366 days shows the error and hides the fee. 365 days then shows \"$20.00\" and the error goes away.\n- **FEE-6:** small, 9 days shows \"$3.50\".\n\nDecision for you: the house rules conflict for this story. CLAUDE.md says \"at most 3 tests for a story\", but it also says every criterion needs a test and each test title names one criterion. This spec has six criteria, so I wrote six tests. I read the 3-test limit as applying per criterion. If you want a hard cap of 3 tests per file, the criteria would have to share tests, which breaks the one-criterion-per-title rule.\n\nI also assumed the size menu is a `<select>` and the volunteer tick box is a checkbox. The tests pass, so those assumptions hold on the running site.",
+ "files": {
+  "pages/late-fee-page.ts": "import { type Locator, type Page } from \"@playwright/test\";\n\nexport class LateFeePage {\n  readonly days: Locator;\n  readonly size: Locator;\n  readonly volunteer: Locator;\n  readonly submitButton: Locator;\n  readonly amount: Locator;\n  readonly error: Locator;\n\n  constructor(private readonly page: Page) {\n    this.days = page.getByTestId(\"fee-days\");\n    this.size = page.getByTestId(\"fee-size\");\n    this.volunteer = page.getByTestId(\"fee-volunteer\");\n    this.submitButton = page.getByTestId(\"fee-submit\");\n    this.amount = page.getByTestId(\"fee-amount\");\n    this.error = page.getByTestId(\"fee-error\");\n  }\n\n  async goto() {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  async enterDays(days: string) {\n    await this.days.fill(days);\n  }\n\n  async chooseSize(size: \"Small\" | \"Large\") {\n    await this.size.selectOption(size);\n  }\n\n  async tickVolunteer() {\n    await this.volunteer.check();\n  }\n\n  async workOutFee() {\n    await this.submitButton.click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage } from \"../pages/late-fee-page\";\n\ntest(\"FEE-1: the first 2 days late are free\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const lateFee = new LateFeePage(page);\n  await lateFee.goto();\n  await lateFee.enterDays(\"2\");\n  await lateFee.chooseSize(\"Small\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$0.00\");\n});\n\ntest(\"FEE-2: each further day costs $0.50 small or $2.00 large\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const lateFee = new LateFeePage(page);\n  await lateFee.goto();\n  await lateFee.enterDays(\"3\");\n  await lateFee.chooseSize(\"Small\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$0.50\");\n  await lateFee.chooseSize(\"Large\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$2.00\");\n});\n\ntest(\"FEE-3: a fee is never more than $20.00\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const lateFee = new LateFeePage(page);\n  await lateFee.goto();\n  await lateFee.chooseSize(\"Large\");\n  await lateFee.enterDays(\"11\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$18.00\");\n  await lateFee.enterDays(\"13\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-4: volunteers pay half, after the $20.00 limit is applied\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const lateFee = new LateFeePage(page);\n  await lateFee.goto();\n  await lateFee.chooseSize(\"Large\");\n  await lateFee.enterDays(\"365\");\n  await lateFee.tickVolunteer();\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$10.00\");\n});\n\ntest(\"FEE-5: days outside 0 to 365 show an error and no fee, and the error goes away\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const lateFee = new LateFeePage(page);\n  await lateFee.goto();\n  await lateFee.chooseSize(\"Small\");\n  await lateFee.enterDays(\"3\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$0.50\");\n  await lateFee.enterDays(\"366\");\n  await lateFee.workOutFee();\n  await expect(lateFee.error).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(lateFee.amount).not.toBeVisible();\n  await lateFee.enterDays(\"365\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$20.00\");\n  await expect(lateFee.error).not.toBeVisible();\n});\n\ntest(\"FEE-6: the fee is shown in dollars and cents\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const lateFee = new LateFeePage(page);\n  await lateFee.goto();\n  await lateFee.chooseSize(\"Small\");\n  await lateFee.enterDays(\"9\");\n  await lateFee.workOutFee();\n  await expect(lateFee.amount).toHaveText(\"$3.50\");\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
