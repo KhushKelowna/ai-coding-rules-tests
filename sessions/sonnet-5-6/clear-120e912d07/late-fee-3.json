@@ -1,0 +1,51 @@
+{
+ "rules": "clear",
+ "rulesHash": "120e912d07",
+ "story": "late-fee",
+ "model": "claude-sonnet-5-6",
+ "repeat": 3,
+ "startedAt": "2026-12-31T02:54:38.262Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 18,
+ "testRuns": 2,
+ "durationMs": 76441,
+ "tokens": {
+  "input": 12831,
+  "cached": 42817,
+  "output": 6266
+ },
+ "listPriceUsd": 0.1182457,
+ "summary": "The late fee tests are ready for review: all 24 pass, and every criterion, FEE-1 to FEE-6, has at least one.\n\n- **Tests:** `tests/late-fee.spec.ts`\n- **Page object:** `pages/late-fee-page.ts`\n\n**Limits covered**\n- **Free days:** 2 days is free and 3 days is charged, for both sizes.\n- **$20.00 cap:** just under, exactly at and just over it: 41, 42 and 43 days for small tools, and 11, 12 and 13 for large.\n- **Days accepted:** 0 and 365 work; -1, 366, 2.5, words and an empty box are rejected.\n- **Volunteer rule:** the large tool at 17 days gives $10.00 only if the cap is applied before halving. Halving first would give $15.00.\n\n**One thing to check in review:** on the first run, the test for a fee disappearing after an invalid entry failed. The site hides the old fee but leaves \"$1.50\" in the hidden element, and my test expected it to be empty. I read \"no fee\" in FEE-5 as \"no fee visible to the member\", so the rejection tests now check that the fee is hidden. If the story means the text must also be cleared, that would be a site bug and the check should go back to `toHaveText(\"\")`.",
+ "files": {
+  "pages/late-fee-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class LateFeePage {\n  readonly days: Locator;\n  readonly size: Locator;\n  readonly volunteer: Locator;\n  readonly submit: Locator;\n  readonly amount: Locator;\n  readonly error: Locator;\n\n  constructor(private readonly page: Page) {\n    this.days = page.getByTestId(\"fee-days\");\n    this.size = page.getByTestId(\"fee-size\");\n    this.volunteer = page.getByTestId(\"fee-volunteer\");\n    this.submit = page.getByTestId(\"fee-submit\");\n    this.amount = page.getByTestId(\"fee-amount\");\n    this.error = page.getByTestId(\"fee-error\");\n  }\n\n  async goto() {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  async chooseSize(size: \"Small\" | \"Large\") {\n    await this.size.selectOption({ label: size });\n  }\n\n  async workOut(days: string) {\n    await this.days.fill(days);\n    await this.submit.click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage } from \"../pages/late-fee-page\";\n\nconst tag = \"@late-fee\";\nconst INVALID = \"Enter a whole number from 0 to 365\";\n\nlet fee: LateFeePage;\n\ntest.beforeEach(async ({ page }) => {\n  fee = new LateFeePage(page);\n  await fee.goto();\n});\n\ntest(\"FEE-1: a small tool 2 days late is free\", { tag }, async () => {\n  await fee.chooseSize(\"Small\");\n  await fee.workOut(\"2\");\n  await expect(fee.amount).toHaveText(\"$0.00\");\n});\n\ntest(\"FEE-1: a large tool 2 days late is free\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.workOut(\"2\");\n  await expect(fee.amount).toHaveText(\"$0.00\");\n});\n\ntest(\"FEE-2: a small tool 3 days late costs $0.50\", { tag }, async () => {\n  await fee.chooseSize(\"Small\");\n  await fee.workOut(\"3\");\n  await expect(fee.amount).toHaveText(\"$0.50\");\n});\n\ntest(\"FEE-2: a large tool 3 days late costs $2.00\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.workOut(\"3\");\n  await expect(fee.amount).toHaveText(\"$2.00\");\n});\n\ntest(\"FEE-2: each further day adds $2.00 for a large tool\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.workOut(\"7\");\n  await expect(fee.amount).toHaveText(\"$10.00\");\n});\n\ntest(\"FEE-3: a small tool 41 days late is just under the limit\", { tag }, async () => {\n  await fee.chooseSize(\"Small\");\n  await fee.workOut(\"41\");\n  await expect(fee.amount).toHaveText(\"$19.50\");\n});\n\ntest(\"FEE-3: a small tool 42 days late reaches the limit\", { tag }, async () => {\n  await fee.chooseSize(\"Small\");\n  await fee.workOut(\"42\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-3: a small tool 43 days late stays at the limit\", { tag }, async () => {\n  await fee.chooseSize(\"Small\");\n  await fee.workOut(\"43\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-3: a large tool 11 days late is under the limit\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.workOut(\"11\");\n  await expect(fee.amount).toHaveText(\"$18.00\");\n});\n\ntest(\"FEE-3: a large tool 12 days late reaches the limit\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.workOut(\"12\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-3: a large tool 13 days late stays at the limit\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.workOut(\"13\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-4: a volunteer pays half of a fee under the limit\", { tag }, async () => {\n  await fee.chooseSize(\"Small\");\n  await fee.volunteer.check();\n  await fee.workOut(\"3\");\n  await expect(fee.amount).toHaveText(\"$0.25\");\n});\n\ntest(\"FEE-4: a volunteer's fee is limited first and then halved\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.volunteer.check();\n  // 15 days over at $2.00 is $30.00: limited to $20.00, then halved.\n  await fee.workOut(\"17\");\n  await expect(fee.amount).toHaveText(\"$10.00\");\n});\n\ntest(\"FEE-4: unticking Volunteer brings back the full fee\", { tag }, async () => {\n  await fee.chooseSize(\"Large\");\n  await fee.volunteer.check();\n  await fee.workOut(\"5\");\n  await expect(fee.amount).toHaveText(\"$3.00\");\n\n  await fee.volunteer.uncheck();\n  await fee.submit.click();\n  await expect(fee.amount).toHaveText(\"$6.00\");\n});\n\ntest(\"FEE-5: accepts 0 days\", { tag }, async () => {\n  await fee.workOut(\"0\");\n  await expect(fee.amount).toHaveText(\"$0.00\");\n  await expect(fee.error).toBeHidden();\n});\n\ntest(\"FEE-5: accepts 365 days\", { tag }, async () => {\n  await fee.workOut(\"365\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n  await expect(fee.error).toBeHidden();\n});\n\ntest(\"FEE-5: rejects 366 days\", { tag }, async () => {\n  await fee.workOut(\"366\");\n  await expect(fee.error).toHaveText(INVALID);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: rejects -1 days\", { tag }, async () => {\n  await fee.workOut(\"-1\");\n  await expect(fee.error).toHaveText(INVALID);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: rejects part of a day\", { tag }, async () => {\n  await fee.workOut(\"2.5\");\n  await expect(fee.error).toHaveText(INVALID);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: rejects words\", { tag }, async () => {\n  await fee.workOut(\"three\");\n  await expect(fee.error).toHaveText(INVALID);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: rejects an empty box\", { tag }, async () => {\n  await fee.workOut(\"\");\n  await expect(fee.error).toHaveText(INVALID);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: an invalid entry removes the fee shown before\", { tag }, async () => {\n  await fee.workOut(\"5\");\n  await expect(fee.amount).toHaveText(\"$1.50\");\n\n  await fee.workOut(\"366\");\n  await expect(fee.error).toHaveText(INVALID);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: the error goes away after a valid entry\", { tag }, async () => {\n  await fee.workOut(\"366\");\n  await expect(fee.error).toHaveText(INVALID);\n\n  await fee.workOut(\"5\");\n  await expect(fee.amount).toHaveText(\"$1.50\");\n  await expect(fee.error).toBeHidden();\n});\n\ntest(\"FEE-6: shows both decimal places of a fee with dollars and cents\", { tag }, async () => {\n  await fee.chooseSize(\"Small\");\n  await fee.workOut(\"9\");\n  await expect(fee.amount).toHaveText(\"$3.50\");\n});\n"
+ },
+ "verdict": {
+  "tests": 24,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
