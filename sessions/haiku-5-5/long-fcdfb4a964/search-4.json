@@ -1,0 +1,51 @@
+{
+ "rules": "long",
+ "rulesHash": "fcdfb4a964",
+ "story": "search",
+ "model": "claude-haiku-5-5",
+ "repeat": 4,
+ "startedAt": "2026-12-31T03:31:04.173Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 15,
+ "testRuns": 2,
+ "durationMs": 95066,
+ "tokens": {
+  "input": 23164,
+  "cached": 136736,
+  "output": 16652
+ },
+ "listPriceUsd": 0.014324559999999998,
+ "summary": "The tests for `specs/search.md` are written and ready for review. All 12 pass across two runs.\n\n**Files**\n- `tests/search.spec.ts`: 12 tests, one or more for each of SEARCH-1 to SEARCH-6. Every title starts with its criterion id and carries the `@search` tag.\n- `pages/search-page.ts`: the page object. It holds the `getByTestId` locators and the actions (go to the page, type, choose a category, clear). It has no `expect` calls.\n\n**Choices I made**\n- Expected tool names come from `data/tools.ts`, not typed into the tests. Some use the index into `TOOLS` (for example `TOOLS[4].name` for \"Hand Saw\"), and a small `namesIn(category)` helper builds the category lists.\n- The count boundary is tested at 1 tool (\"1 tool\"), 2 tools (\"2 tools\") and the full catalogue (\"12 tools\").\n- SEARCH-3 combines text and category (\"saw\" plus \"Hand\"), which gives \"Hand Saw\" alone. Skipping either rule would change the result.\n- SEARCH-5 waits for \"No tools found\" to appear before it checks that it goes away.\n- SEARCH-6 checks the search box is empty, the category is \"All\", and the full list and count are back.\n\n**Things to know**\n- `package.json` does not list `@playwright/test`, and `node_modules` isn't present in the project folder. The test run still worked, so the runner has Playwright available. A clean install from this `package.json` may fail until the test lead confirms the dependency. I didn't add it, since the handbook says to ask first.\n- I could not run `npx` or read the page HTML directly, because Bash is disabled here. Whether the category menu is a native `<select>` is inferred from the test passing. The page object uses `selectOption` and `toHaveValue`.\n- Not covered: a \"5 tools\" count, which the story's example mentions. The 1 and 2 cases cover the singular/plural boundary.",
+ "files": {
+  "pages/search-page.ts": "import type { Locator, Page } from \"@playwright/test\";\nimport type { Category } from \"../data/tools\";\n\n/** The search page at /search. It finds and acts; the checks belong in the tests. */\nexport class SearchPage {\n  private readonly page: Page;\n  readonly searchBox: Locator;\n  readonly categoryMenu: Locator;\n  readonly clearButton: Locator;\n  readonly count: Locator;\n  readonly results: Locator;\n  readonly emptyMessage: Locator;\n\n  constructor(page: Page) {\n    this.page = page;\n    this.searchBox = page.getByTestId(\"search-text\");\n    this.categoryMenu = page.getByTestId(\"search-category\");\n    this.clearButton = page.getByTestId(\"search-clear\");\n    this.count = page.getByTestId(\"search-count\");\n    this.results = page.getByTestId(\"search-result\");\n    this.emptyMessage = page.getByTestId(\"search-empty\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/search\");\n  }\n\n  async typeSearch(text: string): Promise<void> {\n    await this.searchBox.fill(text);\n  }\n\n  async chooseCategory(category: Category | \"All\"): Promise<void> {\n    await this.categoryMenu.selectOption(category);\n  }\n\n  async clear(): Promise<void> {\n    await this.clearButton.click();\n  }\n}\n",
+  "tests/search.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { type Category, TOOLS } from \"../data/tools\";\nimport { SearchPage } from \"../pages/search-page\";\n\nconst ALL_NAMES = TOOLS.map((tool) => tool.name);\n\nfunction namesIn(category: Category): string[] {\n  return TOOLS.filter((tool) => tool.category === category).map((tool) => tool.name);\n}\n\ntest(\"SEARCH-1: lists all tools in catalogue order when the page opens\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await expect(search.results).toHaveText(ALL_NAMES);\n});\n\ntest(\"SEARCH-2: keeps tools whose name contains the text anywhere\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"saw\");\n  await expect(search.results).toHaveText([TOOLS[2].name, TOOLS[4].name]);\n});\n\ntest(\"SEARCH-2: ignores upper and lower case\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"DRILL\");\n  await expect(search.results).toHaveText([TOOLS[0].name]);\n});\n\ntest(\"SEARCH-2: ignores spaces before and after the text\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"   drill  \");\n  await expect(search.results).toHaveText([TOOLS[0].name]);\n});\n\ntest(\"SEARCH-3: keeps only the tools in the chosen category\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.chooseCategory(\"Measuring\");\n  await expect(search.results).toHaveText(namesIn(\"Measuring\"));\n});\n\ntest(\"SEARCH-3: keeps only tools that match both the text and the category\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"saw\");\n  await search.chooseCategory(\"Hand\");\n  await expect(search.results).toHaveText([TOOLS[4].name]);\n});\n\ntest(\"SEARCH-4: says \\\"12 tools\\\" when the page opens\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await expect(search.count).toHaveText(\"12 tools\");\n});\n\ntest(\"SEARCH-4: says \\\"1 tool\\\" for one match\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"jigsaw\");\n  await expect(search.count).toHaveText(\"1 tool\");\n});\n\ntest(\"SEARCH-4: says \\\"2 tools\\\" for two matches\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"saw\");\n  await expect(search.count).toHaveText(\"2 tools\");\n});\n\ntest(\"SEARCH-5: shows \\\"No tools found\\\" when nothing matches\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"zzz\");\n  await expect(search.emptyMessage).toBeVisible();\n  await expect(search.results).toHaveCount(0);\n});\n\ntest(\"SEARCH-5: hides \\\"No tools found\\\" once something matches\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"zzz\");\n  await expect(search.emptyMessage).toBeVisible();\n  await search.typeSearch(\"drill\");\n  await expect(search.emptyMessage).toBeHidden();\n  await expect(search.results).toHaveText([TOOLS[0].name]);\n});\n\ntest(\"SEARCH-6: clears the text, resets the category and lists every tool\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.goto();\n  await search.typeSearch(\"saw\");\n  await search.chooseCategory(\"Hand\");\n  await expect(search.results).toHaveText([TOOLS[4].name]);\n  await search.clear();\n  await expect(search.results).toHaveText(ALL_NAMES);\n  await expect(search.searchBox).toHaveValue(\"\");\n  await expect(search.categoryMenu).toHaveValue(\"All\");\n  await expect(search.count).toHaveText(\"12 tools\");\n});\n"
+ },
+ "verdict": {
+  "tests": 12,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "stuck-empty",
+   "clear-category"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": true
+  }
+ }
+}
