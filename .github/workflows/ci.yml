@@ -74,4 +74,21 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium-headless-shell
-      - run: npm run score -- --check --shard ${{ matrix.shard }}/20
+      - run: npm run score -- --check --shard ${{ matrix.shard }}/20 --out shard-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "results-${{ matrix.shard }}", path: "shard-${{ matrix.shard }}.json" }
+
+  # The limit of 1 in 10 is for all sessions together.
+  steady:
+    name: Same results again
+    needs: results
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/shards, pattern: results-*, merge-multiple: true }
+      - run: npm run score -- --total /tmp/shards

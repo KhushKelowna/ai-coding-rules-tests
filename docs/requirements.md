@@ -34,7 +34,7 @@ agent's work better, and blocks a change to them that makes it worse.
 - **REQ-CHECK-005** A reference suite for each story passes on all three correct copies, catches every planted bug and keeps
   every house rule. `npm run validate` proves it.
 - **REQ-CHECK-006** CI runs every session's tests again and compares with the saved result (`npm run score -- --check`). It fails when
-  more than 1 in 10 come out differently.
+  more than 1 in 10 of all sessions come out differently.
 
 - **REQ-CHECK-007** Timing decides a few tests, so every test runs 3 times on every copy. A test that fails on the correct page even
   once is wrong, and one that fails on the slower or restyled copy even once is a false alarm. A bug counts as caught only when the
