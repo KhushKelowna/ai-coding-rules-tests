@@ -23,31 +23,19 @@
  },
  "verdict": {
   "tests": 17,
-  "wrong": [
-   "waitlist.spec.ts:113 WAIT-4: pressing Enter does not add a sixth person",
-   "waitlist.spec.ts:128 WAIT-4: a name can be added after someone is removed from a full list",
-   "waitlist.spec.ts:148 WAIT-4: a name can be added after the tool comes back to a full list",
-   "waitlist.spec.ts:27 WAIT-2: refuses a name already on the list",
-   "waitlist.spec.ts:39 WAIT-2: refuses a name that differs only in lower case",
-   "waitlist.spec.ts:77 WAIT-3: removing from the middle moves only those behind up a place",
-   "waitlist.spec.ts:83 WAIT-3: removing the first moves everyone up a place",
-   "waitlist.spec.ts:95 WAIT-4: a fifth person can join, and then the list is full"
-  ],
+  "wrong": [],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "six",
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:48 WAIT-2: refuses a name that differs only in upper case"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

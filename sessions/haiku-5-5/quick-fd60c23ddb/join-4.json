@@ -23,9 +23,7 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [
-   "join.spec.ts:66 JOIN-4: says 'Accept the rules to join' when the rules are not ticked, and joins once they are"
-  ],
+  "wrong": [],
   "caught": [
    "needs-space",
    "small-postal"

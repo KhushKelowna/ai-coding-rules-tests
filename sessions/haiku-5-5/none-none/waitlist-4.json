@@ -22,20 +22,16 @@
  },
  "verdict": {
   "tests": 8,
-  "wrong": [
-   "waitlist.spec.ts:57 WAIT-3 removing someone moves everyone after them up one place",
-   "waitlist.spec.ts:71 WAIT-4 at 5 people the Add button is off and the list is full",
-   "waitlist.spec.ts:84 WAIT-4 after someone leaves a full list, a name can be added again"
-  ],
+  "wrong": [],
   "caught": [
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
   "missed": [
-   "case-twice",
-   "six",
-   "stays-full"
+   "case-twice"
   ],
   "falseAlarms": {
    "slow": [],

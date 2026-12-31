@@ -23,26 +23,19 @@
  },
  "verdict": {
   "tests": 11,
-  "wrong": [
-   "waitlist.spec.ts:71 with 5 people, Add is off and the page says the waitlist is full",
-   "waitlist.spec.ts:81 when someone leaves, a name can be added again",
-   "waitlist.spec.ts:99 the full message does not show below the limit"
-  ],
+  "wrong": [],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "six",
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:58 removing someone moves everyone after them up one place"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": false,

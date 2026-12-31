@@ -23,18 +23,17 @@
  "verdict": {
   "tests": 10,
   "wrong": [
-   "waitlist.spec.ts:115 'Tool is back' takes the first person off and shows who to call",
    "waitlist.spec.ts:150 the list is still there after reloading the page"
   ],
   "caught": [
    "stuck-error",
    "old-places",
    "six",
-   "stays-full"
+   "stays-full",
+   "calls-last"
   ],
   "missed": [
-   "case-twice",
-   "calls-last"
+   "case-twice"
   ],
   "falseAlarms": {
    "slow": [],

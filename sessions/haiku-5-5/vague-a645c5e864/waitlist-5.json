@@ -23,10 +23,7 @@
  "verdict": {
   "tests": 11,
   "wrong": [
-   "waitlist.spec.ts:104 WAIT-4 the list holds at most 5 people, and the add button is off when it is full",
-   "waitlist.spec.ts:150 the list is saved after a change and is still there after a reload",
-   "waitlist.spec.ts:86 WAIT-2 a name that has left the list can be added again",
-   "waitlist.spec.ts:96 WAIT-3 removing someone moves everyone after them up one place"
+   "waitlist.spec.ts:150 the list is saved after a change and is still there after a reload"
   ],
   "caught": [
    "case-twice",
@@ -40,7 +37,7 @@
   "falseAlarms": {
    "slow": [],
    "restyled": [
-    "waitlist.spec.ts:112 WAIT-4 a name can be added again once someone leaves a full list"
+    "waitlist.spec.ts:86 WAIT-2 a name that has left the list can be added again"
    ]
   },
   "rules": {

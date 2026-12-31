@@ -23,18 +23,16 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [
-   "join.spec.ts:76 JOIN-5: every problem is shown at once, and a message goes away once its field is fixed"
-  ],
+  "wrong": [],
   "caught": [
    "needs-space",
+   "first-only",
    "small-postal"
   ],
   "missed": [
    "two-letters",
    "long-name",
-   "no-dot",
-   "first-only"
+   "no-dot"
   ],
   "falseAlarms": {
    "slow": [],

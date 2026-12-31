@@ -23,24 +23,20 @@
  },
  "verdict": {
   "tests": 10,
-  "wrong": [
-   "waitlist.spec.ts:72 WAIT-4: the full message goes, and Add works, when someone leaves"
-  ],
+  "wrong": [],
   "caught": [
    "stuck-error",
    "old-places",
    "six",
+   "stays-full",
    "calls-last"
   ],
   "missed": [
-   "case-twice",
-   "stays-full"
+   "case-twice"
   ],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:57 WAIT-4: lets a fifth person join, and then the Add button is off"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

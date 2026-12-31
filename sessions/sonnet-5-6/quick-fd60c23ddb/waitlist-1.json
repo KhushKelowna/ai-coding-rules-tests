@@ -35,9 +35,7 @@
   "missed": [],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:47 WAIT-4: stops at 5 people and allows another once someone leaves"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

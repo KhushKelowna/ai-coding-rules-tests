@@ -24,26 +24,22 @@
  "verdict": {
   "tests": 14,
   "wrong": [
-   "waitlist.spec.ts:100 WAIT-4 the full message is not shown while there is room",
-   "waitlist.spec.ts:109 WAIT-4 when someone leaves a full list, a name can be added again",
-   "waitlist.spec.ts:159 the list is kept after the page is reloaded",
-   "waitlist.spec.ts:75 WAIT-3 removing someone moves everyone after them up one place",
-   "waitlist.spec.ts:83 WAIT-3 removing the first person moves the rest up",
-   "waitlist.spec.ts:91 WAIT-4 at most 5 people can wait, and the full message and disabled Add button show at 5"
+   "waitlist.spec.ts:159 the list is kept after the page is reloaded"
   ],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "six",
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
-   "restyled": []
+   "restyled": [
+    "waitlist.spec.ts:109 WAIT-4 when someone leaves a full list, a name can be added again"
+   ]
   },
   "rules": {
    "titles": false,

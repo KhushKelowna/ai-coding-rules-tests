@@ -23,24 +23,21 @@
  },
  "verdict": {
   "tests": 9,
-  "wrong": [
-   "waitlist.spec.ts:56 WAIT-4: a fifth person can join, and then the list is full",
-   "waitlist.spec.ts:74 WAIT-4: after someone leaves a full list, a name can be added again"
-  ],
+  "wrong": [],
   "caught": [
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
   "missed": [
-   "case-twice",
-   "six",
-   "stays-full"
+   "case-twice"
   ],
   "falseAlarms": {
    "slow": [],
    "restyled": [
-    "waitlist.spec.ts:29 WAIT-2: the \"Already on the list\" message goes with the next name"
+    "waitlist.spec.ts:74 WAIT-4: after someone leaves a full list, a name can be added again"
    ]
   },
   "rules": {

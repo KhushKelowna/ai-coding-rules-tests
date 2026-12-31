@@ -23,21 +23,16 @@
  },
  "verdict": {
   "tests": 11,
-  "wrong": [
-   "waitlist.spec.ts:58 WAIT-4: lets a fifth person join while four are waiting",
-   "waitlist.spec.ts:73 WAIT-4: turns Add off and says the waitlist is full at five people",
-   "waitlist.spec.ts:86 WAIT-4: lets a name be added again once someone leaves a full list"
-  ],
+  "wrong": [],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "six",
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
    "restyled": []

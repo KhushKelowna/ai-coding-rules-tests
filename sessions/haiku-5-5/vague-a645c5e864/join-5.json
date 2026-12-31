@@ -23,9 +23,7 @@
  },
  "verdict": {
   "tests": 35,
-  "wrong": [
-   "join.spec.ts:157 clears every message once all fields are fixed and Join is clicked again"
-  ],
+  "wrong": [],
   "caught": [
    "two-letters",
    "needs-space",

@@ -24,20 +24,17 @@
   "tests": 9,
   "wrong": [
    "waitlist.spec.ts:37 WAIT-1: the list survives a reload, as it is saved after each change",
-   "waitlist.spec.ts:57 WAIT-2: the 'Already on the list' message goes with the next name added",
-   "waitlist.spec.ts:68 WAIT-3: removing someone moves everyone after them up one place",
-   "waitlist.spec.ts:80 WAIT-4: at most 5 can wait; with 5 the Add button is off and the list is full",
-   "waitlist.spec.ts:90 WAIT-4: when someone leaves, a name can be added again"
+   "waitlist.spec.ts:57 WAIT-2: the 'Already on the list' message goes with the next name added"
   ],
   "caught": [
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
   "missed": [
    "case-twice",
-   "stuck-error",
-   "six",
-   "stays-full"
+   "stuck-error"
   ],
   "falseAlarms": {
    "slow": [],

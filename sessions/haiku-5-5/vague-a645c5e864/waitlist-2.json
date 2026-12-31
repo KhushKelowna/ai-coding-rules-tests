@@ -22,22 +22,16 @@
  },
  "verdict": {
   "tests": 10,
-  "wrong": [
-   "waitlist.spec.ts:107 WAIT-4 disables adding and shows the full message at 5 people",
-   "waitlist.spec.ts:117 WAIT-4 does not show the full message or disable adding at 4 people",
-   "waitlist.spec.ts:127 WAIT-4 allows adding again once someone leaves a full list",
-   "waitlist.spec.ts:91 WAIT-3 moves everyone behind a removed person up one place"
-  ],
+  "wrong": [],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "six",
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
    "restyled": []

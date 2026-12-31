@@ -23,19 +23,16 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [
-   "waitlist.spec.ts:51 WAIT-4: stops at 5 people, and a name can be added again once someone leaves"
-  ],
+  "wrong": [],
   "caught": [
+   "case-twice",
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "case-twice",
-   "six",
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
    "restyled": []

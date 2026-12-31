@@ -23,24 +23,19 @@
  },
  "verdict": {
   "tests": 8,
-  "wrong": [
-   "waitlist.spec.ts:78 WAIT-4: lets a name be added again once someone leaves a full list"
-  ],
+  "wrong": [],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
    "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:60 WAIT-4: allows a fifth person, then turns Add off and shows the full message"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

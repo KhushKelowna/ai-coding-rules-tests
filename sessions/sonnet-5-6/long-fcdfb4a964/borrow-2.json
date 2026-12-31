@@ -23,19 +23,16 @@
  },
  "verdict": {
   "tests": 10,
-  "wrong": [
-   "borrow.spec.ts:113 BORROW-5: a returned tool is still gone after a reload"
-  ],
+  "wrong": [],
   "caught": [
    "four",
    "stuck-message",
    "return-last",
    "count-up",
+   "forgets",
    "reload-limit"
   ],
-  "missed": [
-   "forgets"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
    "restyled": []

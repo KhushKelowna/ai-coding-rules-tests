@@ -23,9 +23,7 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [
-   "join.spec.ts:53 JOIN-4: rejects a sign-up until the rules are accepted"
-  ],
+  "wrong": [],
   "caught": [
    "two-letters",
    "needs-space",

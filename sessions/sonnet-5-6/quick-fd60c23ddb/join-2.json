@@ -36,9 +36,7 @@
   ],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "join.spec.ts:69 JOIN-4: only lets someone join once the rules are accepted"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

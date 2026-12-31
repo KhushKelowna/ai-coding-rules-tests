@@ -24,8 +24,7 @@
   "tests": 9,
   "wrong": [
    "waitlist.spec.ts:120 the list is saved a moment after each change and survives a reload",
-   "waitlist.spec.ts:51 WAIT-2: the 'Already on the list' message goes away with the next name added",
-   "waitlist.spec.ts:62 WAIT-3: removing someone moves everyone after them up one place"
+   "waitlist.spec.ts:51 WAIT-2: the 'Already on the list' message goes away with the next name added"
   ],
   "caught": [
    "old-places",

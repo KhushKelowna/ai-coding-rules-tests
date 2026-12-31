@@ -28,11 +28,11 @@
   ],
   "caught": [
    "four",
-   "stuck-message",
    "return-last",
    "count-up"
   ],
   "missed": [
+   "stuck-message",
    "forgets",
    "reload-limit"
   ],

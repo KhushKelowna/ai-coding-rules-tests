@@ -23,18 +23,16 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [
-   "waitlist.spec.ts:54 WAIT-4: allows 5 people, then blocks a sixth until someone leaves"
-  ],
+  "wrong": [],
   "caught": [
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
   "missed": [
-   "case-twice",
-   "six",
-   "stays-full"
+   "case-twice"
   ],
   "falseAlarms": {
    "slow": [],
