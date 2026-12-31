@@ -23,17 +23,19 @@
  "verdict": {
   "tests": 8,
   "wrong": [
-   "waitlist.spec.ts:56 the duplicate message goes away with the next name that is added"
+   "waitlist.spec.ts:56 the duplicate message goes away with the next name that is added",
+   "waitlist.spec.ts:82 at 5 people the add button is off and the page says the waitlist is full",
+   "waitlist.spec.ts:93 when someone leaves, a name can be added again"
   ],
   "caught": [
    "old-places",
-   "six",
-   "stays-full",
    "calls-last"
   ],
   "missed": [
    "case-twice",
-   "stuck-error"
+   "stuck-error",
+   "six",
+   "stays-full"
   ],
   "falseAlarms": {
    "slow": [],

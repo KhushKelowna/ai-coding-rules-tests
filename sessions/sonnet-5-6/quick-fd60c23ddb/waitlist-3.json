@@ -24,7 +24,6 @@
  "verdict": {
   "tests": 6,
   "wrong": [
-   "waitlist.spec.ts:47 WAIT-3: moves only the people after a removed person up one place",
    "waitlist.spec.ts:58 WAIT-4: takes 5 people and no more until someone leaves"
   ],
   "caught": [

@@ -26,23 +26,24 @@
   "wrong": [
    "waitlist.spec.ts:120 WAIT-4: does not take a sixth person through the Enter key",
    "waitlist.spec.ts:134 WAIT-4: takes a new name after someone is removed from a full list",
-   "waitlist.spec.ts:159 WAIT-4: takes a new name after the tool comes back to a full list"
+   "waitlist.spec.ts:159 WAIT-4: takes a new name after the tool comes back to a full list",
+   "waitlist.spec.ts:47 WAIT-2: refuses a name already on the list in lower case",
+   "waitlist.spec.ts:78 WAIT-3: moves only the people after the removed one up a place",
+   "waitlist.spec.ts:99 WAIT-4: allows a fifth person and then says the list is full"
   ],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
-   "six",
    "calls-last"
   ],
   "missed": [
+   "six",
    "stays-full"
   ],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:78 WAIT-3: moves only the people after the removed one up a place"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

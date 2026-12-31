@@ -25,16 +25,17 @@
   "tests": 8,
   "wrong": [
    "waitlist.spec.ts:30 WAIT-2: the error goes away when the next name is added",
+   "waitlist.spec.ts:53 WAIT-4: with 5 waiting, Add is off and the page says the waitlist is full",
    "waitlist.spec.ts:66 WAIT-4: after someone leaves, a name can be added again and the full message goes"
   ],
   "caught": [
-   "case-twice",
    "old-places",
-   "six",
    "calls-last"
   ],
   "missed": [
+   "case-twice",
    "stuck-error",
+   "six",
    "stays-full"
   ],
   "falseAlarms": {

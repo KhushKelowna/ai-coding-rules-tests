@@ -23,7 +23,9 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [],
+  "wrong": [
+   "join.spec.ts:61 JOIN-4: the rules must be accepted"
+  ],
   "caught": [
    "needs-space",
    "small-postal"

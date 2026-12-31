@@ -23,16 +23,24 @@
  },
  "verdict": {
   "tests": 10,
-  "wrong": [],
+  "wrong": [
+   "waitlist.spec.ts:107 WAIT-4: takes a name again once someone leaves a full list",
+   "waitlist.spec.ts:131 WAIT-5: takes the first person off and says to call them",
+   "waitlist.spec.ts:49 WAIT-2: takes the message away when the next name is added",
+   "waitlist.spec.ts:59 WAIT-3: moves everyone after a removed person up one place",
+   "waitlist.spec.ts:70 WAIT-4: allows a fifth person and then says the list is full",
+   "waitlist.spec.ts:92 WAIT-4: does not take a sixth person who presses Enter"
+  ],
   "caught": [
-   "case-twice",
+   "case-twice"
+  ],
+  "missed": [
    "stuck-error",
    "old-places",
    "six",
    "stays-full",
    "calls-last"
   ],
-  "missed": [],
   "falseAlarms": {
    "slow": [],
    "restyled": []

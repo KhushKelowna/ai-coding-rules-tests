@@ -23,7 +23,9 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [],
+  "wrong": [
+   "join.spec.ts:69 JOIN-4: joins only once the rules are accepted"
+  ],
   "caught": [
    "needs-space",
    "small-postal"

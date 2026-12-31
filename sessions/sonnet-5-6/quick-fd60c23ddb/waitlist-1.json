@@ -23,22 +23,21 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [
-   "waitlist.spec.ts:47 WAIT-4: stops at 5 people and allows another once someone leaves"
-  ],
+  "wrong": [],
   "caught": [
    "case-twice",
    "stuck-error",
    "old-places",
+   "six",
+   "stays-full",
    "calls-last"
   ],
-  "missed": [
-   "six",
-   "stays-full"
-  ],
+  "missed": [],
   "falseAlarms": {
    "slow": [],
-   "restyled": []
+   "restyled": [
+    "waitlist.spec.ts:47 WAIT-4: stops at 5 people and allows another once someone leaves"
+   ]
   },
   "rules": {
    "titles": true,

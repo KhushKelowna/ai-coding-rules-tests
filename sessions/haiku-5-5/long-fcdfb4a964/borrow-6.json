@@ -27,10 +27,10 @@
    "borrow.spec.ts:112 BORROW-5: the limit is still there after the page is reloaded"
   ],
   "caught": [
-   "four",
-   "stuck-message"
+   "four"
   ],
   "missed": [
+   "stuck-message",
    "return-last",
    "count-up",
    "forgets",

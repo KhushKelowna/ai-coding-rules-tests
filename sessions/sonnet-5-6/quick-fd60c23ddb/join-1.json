@@ -23,22 +23,26 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [],
+  "wrong": [
+   "join.spec.ts:11 JOIN-1: takes names of 2 to 40 characters, not counting outer spaces",
+   "join.spec.ts:128 JOIN-5: shows every problem at once and drops each message once fixed",
+   "join.spec.ts:39 JOIN-2: asks for text, an @ and a dot after it in the email",
+   "join.spec.ts:76 JOIN-3: takes a Canadian postal code, in any case, with or without the space"
+  ],
   "caught": [
+   "needs-space",
+   "small-postal"
+  ],
+  "missed": [
    "two-letters",
    "long-name",
    "no-dot",
-   "needs-space",
-   "first-only",
-   "small-postal"
+   "first-only"
   ],
-  "missed": [],
   "falseAlarms": {
-   "slow": [
-    "join.spec.ts:11 JOIN-1: takes names of 2 to 40 characters, not counting outer spaces"
-   ],
+   "slow": [],
    "restyled": [
-    "join.spec.ts:128 JOIN-5: shows every problem at once and drops each message once fixed"
+    "join.spec.ts:112 JOIN-4: does not let anyone join without accepting the rules"
    ]
   },
   "rules": {

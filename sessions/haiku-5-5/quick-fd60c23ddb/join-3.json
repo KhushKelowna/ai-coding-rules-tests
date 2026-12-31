@@ -24,15 +24,15 @@
  "verdict": {
   "tests": 6,
   "wrong": [
-   "join.spec.ts:8 JOIN-1: rejects a one-character name, then accepts a two-character name"
+   "join.spec.ts:53 JOIN-4: rejects a sign-up until the rules are accepted"
   ],
   "caught": [
+   "two-letters",
    "needs-space",
    "first-only",
    "small-postal"
   ],
   "missed": [
-   "two-letters",
    "long-name",
    "no-dot"
   ],

@@ -24,17 +24,18 @@
  "verdict": {
   "tests": 6,
   "wrong": [
-   "waitlist.spec.ts:51 WAIT-4: stops at 5 people and allows a name again when someone leaves"
+   "waitlist.spec.ts:51 WAIT-4: stops at 5 people and allows a name again when someone leaves",
+   "waitlist.spec.ts:76 WAIT-5: tool is back takes the first person off and says who to call next"
   ],
   "caught": [
    "stuck-error",
-   "old-places",
-   "stays-full",
-   "calls-last"
+   "old-places"
   ],
   "missed": [
    "case-twice",
-   "six"
+   "six",
+   "stays-full",
+   "calls-last"
   ],
   "falseAlarms": {
    "slow": [],

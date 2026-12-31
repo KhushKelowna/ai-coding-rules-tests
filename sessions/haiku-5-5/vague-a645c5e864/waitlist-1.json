@@ -24,17 +24,21 @@
  "verdict": {
   "tests": 11,
   "wrong": [
-   "waitlist.spec.ts:123 the list is still there after a reload"
+   "waitlist.spec.ts:123 the list is still there after a reload",
+   "waitlist.spec.ts:62 WAIT-4 allows up to 5 people to wait",
+   "waitlist.spec.ts:74 WAIT-4 turns off 'Add' and says the list is full at 5 people",
+   "waitlist.spec.ts:83 WAIT-4 lets a name be added again once someone leaves a full list"
   ],
   "caught": [
-   "case-twice",
    "stuck-error",
    "old-places",
-   "six",
-   "stays-full",
    "calls-last"
   ],
-  "missed": [],
+  "missed": [
+   "case-twice",
+   "six",
+   "stays-full"
+  ],
   "falseAlarms": {
    "slow": [],
    "restyled": []

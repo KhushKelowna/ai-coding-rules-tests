@@ -24,7 +24,6 @@
  "verdict": {
   "tests": 10,
   "wrong": [
-   "waitlist.spec.ts:51 WAIT-3: removing someone moves everyone behind them up one place",
    "waitlist.spec.ts:64 WAIT-4: still takes a fifth name after four people are waiting",
    "waitlist.spec.ts:79 WAIT-4: turns Add off and says the waitlist is full at five",
    "waitlist.spec.ts:92 WAIT-4: lets a name be added again when someone leaves a full list"

@@ -26,12 +26,12 @@
   "wrong": [],
   "caught": [
    "four",
+   "stuck-message",
    "return-last",
    "count-up",
    "reload-limit"
   ],
   "missed": [
-   "stuck-message",
    "forgets"
   ],
   "falseAlarms": {

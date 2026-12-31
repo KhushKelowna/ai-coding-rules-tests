@@ -23,17 +23,21 @@
  "verdict": {
   "tests": 11,
   "wrong": [
-   "waitlist.spec.ts:142 the list is kept after a reload"
+   "waitlist.spec.ts:108 WAIT-4 allows a name again once someone leaves a full waitlist",
+   "waitlist.spec.ts:142 the list is kept after a reload",
+   "waitlist.spec.ts:88 WAIT-4 stops adding at 5 people and says the waitlist is full",
+   "waitlist.spec.ts:98 WAIT-4 does not show the full message before 5 people"
   ],
   "caught": [
-   "case-twice",
    "stuck-error",
    "old-places",
-   "six",
-   "stays-full",
    "calls-last"
   ],
-  "missed": [],
+  "missed": [
+   "case-twice",
+   "six",
+   "stays-full"
+  ],
   "falseAlarms": {
    "slow": [],
    "restyled": []

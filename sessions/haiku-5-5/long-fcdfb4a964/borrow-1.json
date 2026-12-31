@@ -26,11 +26,11 @@
   "wrong": [],
   "caught": [
    "four",
-   "stuck-message",
    "return-last",
    "reload-limit"
   ],
   "missed": [
+   "stuck-message",
    "count-up",
    "forgets"
   ],

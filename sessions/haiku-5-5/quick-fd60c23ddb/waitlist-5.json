@@ -23,23 +23,22 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [],
+  "wrong": [
+   "waitlist.spec.ts:54 WAIT-4: allows 5 people, then blocks a sixth until someone leaves"
+  ],
   "caught": [
    "stuck-error",
    "old-places",
-   "six",
-   "stays-full",
    "calls-last"
   ],
   "missed": [
-   "case-twice"
+   "case-twice",
+   "six",
+   "stays-full"
   ],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:38 WAIT-3: removing someone moves everyone after them up one place",
-    "waitlist.spec.ts:54 WAIT-4: allows 5 people, then blocks a sixth until someone leaves"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

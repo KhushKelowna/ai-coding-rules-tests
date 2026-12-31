@@ -24,8 +24,6 @@
  "verdict": {
   "tests": 6,
   "wrong": [
-   "join.spec.ts:20 JOIN-2: rejects an email with no dot after the @",
-   "join.spec.ts:33 JOIN-3: rejects a US postal code and accepts a lower-case Canadian code with no space",
    "join.spec.ts:46 JOIN-4: rejects the form until the rules are accepted"
   ],
   "caught": [

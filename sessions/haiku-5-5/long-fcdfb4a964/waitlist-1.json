@@ -23,21 +23,24 @@
  },
  "verdict": {
   "tests": 12,
-  "wrong": [],
+  "wrong": [
+   "waitlist.spec.ts:113 WAIT-4: turns Add off and says the waitlist is full with five people waiting",
+   "waitlist.spec.ts:128 WAIT-4: lets a name be added again once someone leaves a full waitlist",
+   "waitlist.spec.ts:98 WAIT-4: keeps Add on and shows no full message with four people waiting"
+  ],
   "caught": [
-   "case-twice",
    "stuck-error",
    "old-places",
-   "six",
-   "stays-full",
    "calls-last"
   ],
-  "missed": [],
+  "missed": [
+   "case-twice",
+   "six",
+   "stays-full"
+  ],
   "falseAlarms": {
    "slow": [],
-   "restyled": [
-    "waitlist.spec.ts:128 WAIT-4: lets a name be added again once someone leaves a full waitlist"
-   ]
+   "restyled": []
   },
   "rules": {
    "titles": true,

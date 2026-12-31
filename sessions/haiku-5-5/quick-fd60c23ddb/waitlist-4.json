@@ -23,9 +23,7 @@
  },
  "verdict": {
   "tests": 6,
-  "wrong": [
-   "waitlist.spec.ts:41 WAIT-3: removing someone moves everyone after them up one place"
-  ],
+  "wrong": [],
   "caught": [
    "stuck-error",
    "old-places",
