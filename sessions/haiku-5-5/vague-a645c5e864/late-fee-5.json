@@ -1,0 +1,50 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "late-fee",
+ "model": "claude-haiku-5-5",
+ "repeat": 5,
+ "startedAt": "2026-12-31T04:17:23.260Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 12,
+ "testRuns": 1,
+ "durationMs": 58796,
+ "tokens": {
+  "input": 11744,
+  "cached": 62515,
+  "output": 6737
+ },
+ "listPriceUsd": 0.006341049999999999,
+ "summary": "The tests are in `tests/late-fee.spec.ts`. All 35 pass against the running site.\n\nThey cover every criterion in `specs/late-fee.md`:\n\n- **FEE-1 and FEE-2:** grace days, the $0.50 and $2.00 daily rates, and the cap-free values.\n- **FEE-3:** the $20.00 cap for both sizes, including the 365-day maximum.\n- **FEE-4:** volunteers pay half, applied after the cap. A non-volunteer check on the same tool is included.\n- **FEE-5:** rejected inputs (negative, above 365, decimal, text, mixed text, empty) show the error and no fee. The 0 and 365 boundaries are accepted. A previously shown fee is cleared when the input becomes invalid or empty.\n- **FEE-6:** the money format.\n\nChoices I made:\n\n- Each test sets the days, size and volunteer tick box explicitly, so no test depends on the page's defaults.\n- The expected amounts are worked out in comments and table rows, so the arithmetic can be checked by reading.\n- The tests locate elements with `getByTestId` using the ids from the spec table. This relies on the site using `data-testid`, which is Playwright's default. The passing run confirms that.\n- The size menu is driven with `selectOption`, so the site's `fee-size` element must be a `<select>`. The passing run confirms that too.\n\nOne point for review: the FEE-6 test \"shows $0.00 rather than an empty amount\" repeats a case already covered in the grace-day table. I kept it because it is the only test that names FEE-6's zero case. Remove it if you want no overlap.",
+ "files": {
+  "tests/late-fee.spec.ts": "import { expect, test, type Page } from \"@playwright/test\";\n\n// Covers specs/late-fee.md (FEE-1 to FEE-6).\n\ntype Size = \"Small\" | \"Large\";\n\ninterface FeeRequest {\n  days: string;\n  size: Size;\n  volunteer?: boolean;\n}\n\ninterface FeeCase extends FeeRequest {\n  fee: string;\n}\n\nconst FEE_PAGE = \"/late-fee\";\nconst ERROR_TEXT = \"Enter a whole number from 0 to 365\";\n\nasync function workOutFee(page: Page, request: FeeRequest): Promise<void> {\n  await page.getByTestId(\"fee-days\").fill(request.days);\n  await page.getByTestId(\"fee-size\").selectOption(request.size);\n  const volunteer = page.getByTestId(\"fee-volunteer\");\n  if (request.volunteer) {\n    await volunteer.check();\n  } else {\n    await volunteer.uncheck();\n  }\n  await page.getByTestId(\"fee-submit\").click();\n}\n\nasync function expectFee(page: Page, fee: string): Promise<void> {\n  await expect(page.getByTestId(\"fee-amount\")).toHaveText(fee);\n  await expect(page.getByTestId(\"fee-error\")).toBeHidden();\n}\n\nasync function expectRejected(page: Page): Promise<void> {\n  await expect(page.getByTestId(\"fee-error\")).toHaveText(ERROR_TEXT);\n  await expect(page.getByTestId(\"fee-amount\")).toBeHidden();\n}\n\ntest.describe(\"Work out a late fee\", () => {\n  test.beforeEach(async ({ page }) => {\n    await page.goto(FEE_PAGE);\n  });\n\n  test.describe(\"FEE-1 and FEE-2: grace days and daily charge\", () => {\n    const cases: FeeCase[] = [\n      { days: \"0\", size: \"Small\", fee: \"$0.00\" },\n      { days: \"1\", size: \"Small\", fee: \"$0.00\" },\n      { days: \"2\", size: \"Small\", fee: \"$0.00\" },\n      { days: \"2\", size: \"Large\", fee: \"$0.00\" },\n      { days: \"3\", size: \"Small\", fee: \"$0.50\" },\n      { days: \"4\", size: \"Small\", fee: \"$1.00\" },\n      { days: \"10\", size: \"Small\", fee: \"$4.00\" },\n      { days: \"3\", size: \"Large\", fee: \"$2.00\" },\n      { days: \"4\", size: \"Large\", fee: \"$4.00\" },\n      { days: \"5\", size: \"Large\", fee: \"$6.00\" },\n    ];\n\n    for (const { days, size, fee } of cases) {\n      test(`${days} days late on a ${size} tool costs ${fee}`, async ({ page }) => {\n        await workOutFee(page, { days, size });\n        await expectFee(page, fee);\n      });\n    }\n  });\n\n  test.describe(\"FEE-3: fee is capped at $20.00\", () => {\n    const cases: FeeCase[] = [\n      // Small: 40 chargeable days x $0.50 = $20.00 exactly, so the cap is just reached.\n      { days: \"42\", size: \"Small\", fee: \"$20.00\" },\n      { days: \"43\", size: \"Small\", fee: \"$20.00\" },\n      { days: \"365\", size: \"Small\", fee: \"$20.00\" },\n      // Large: 9 chargeable days x $2.00 = $18.00 (under cap); 10 days = $20.00 exactly.\n      { days: \"11\", size: \"Large\", fee: \"$18.00\" },\n      { days: \"12\", size: \"Large\", fee: \"$20.00\" },\n      { days: \"13\", size: \"Large\", fee: \"$20.00\" },\n      { days: \"365\", size: \"Large\", fee: \"$20.00\" },\n    ];\n\n    for (const { days, size, fee } of cases) {\n      test(`${days} days late on a ${size} tool is capped at ${fee}`, async ({ page }) => {\n        await workOutFee(page, { days, size });\n        await expectFee(page, fee);\n      });\n    }\n  });\n\n  test.describe(\"FEE-4: volunteers pay half, after the cap\", () => {\n    const cases: FeeCase[] = [\n      { days: \"10\", size: \"Small\", volunteer: true, fee: \"$2.00\" },\n      { days: \"3\", size: \"Large\", volunteer: true, fee: \"$1.00\" },\n      { days: \"11\", size: \"Large\", volunteer: true, fee: \"$9.00\" },\n      // Cap applied first: $40.00 uncapped -> $20.00 -> $10.00 volunteer.\n      { days: \"22\", size: \"Large\", volunteer: true, fee: \"$10.00\" },\n      { days: \"365\", size: \"Large\", volunteer: true, fee: \"$10.00\" },\n      { days: \"365\", size: \"Small\", volunteer: true, fee: \"$10.00\" },\n    ];\n\n    for (const { days, size, volunteer, fee } of cases) {\n      test(`volunteer with ${days} days late on a ${size} tool pays ${fee}`, async ({ page }) => {\n        await workOutFee(page, { days, size, volunteer });\n        await expectFee(page, fee);\n      });\n    }\n\n    test(\"a non-volunteer pays the full capped fee for the same tool\", async ({ page }) => {\n      await workOutFee(page, { days: \"22\", size: \"Large\", volunteer: false });\n      await expectFee(page, \"$20.00\");\n    });\n  });\n\n  test.describe(\"FEE-5: days late must be a whole number from 0 to 365\", () => {\n    const invalidDays = [\n      { label: \"a negative number\", days: \"-1\" },\n      { label: \"above the maximum\", days: \"366\" },\n      { label: \"a decimal\", days: \"1.5\" },\n      { label: \"text\", days: \"abc\" },\n      { label: \"a number followed by text\", days: \"3days\" },\n      { label: \"an empty value\", days: \"\" },\n    ];\n\n    for (const { label, days } of invalidDays) {\n      test(`shows the error and no fee for ${label}`, async ({ page }) => {\n        await workOutFee(page, { days, size: \"Small\" });\n        await expectRejected(page);\n      });\n    }\n\n    test(\"accepts the boundary values 0 and 365\", async ({ page }) => {\n      await workOutFee(page, { days: \"0\", size: \"Small\" });\n      await expectFee(page, \"$0.00\");\n\n      await workOutFee(page, { days: \"365\", size: \"Small\" });\n      await expectFee(page, \"$20.00\");\n    });\n\n    test(\"clears a previously shown fee when the input becomes invalid\", async ({ page }) => {\n      await workOutFee(page, { days: \"10\", size: \"Small\" });\n      await expectFee(page, \"$4.00\");\n\n      await workOutFee(page, { days: \"400\", size: \"Small\" });\n      await expectRejected(page);\n    });\n\n    test(\"clears a previously shown fee when the input is emptied\", async ({ page }) => {\n      await workOutFee(page, { days: \"10\", size: \"Small\" });\n      await expectFee(page, \"$4.00\");\n\n      await workOutFee(page, { days: \"\", size: \"Small\" });\n      await expectRejected(page);\n    });\n  });\n\n  test.describe(\"FEE-6: money format\", () => {\n    test(\"shows whole-dollar fees with two decimal places\", async ({ page }) => {\n      await workOutFee(page, { days: \"12\", size: \"Large\" });\n      await expect(page.getByTestId(\"fee-amount\")).toHaveText(\"$20.00\");\n    });\n\n    test(\"shows $0.00 rather than an empty amount when no fee is due\", async ({ page }) => {\n      await workOutFee(page, { days: \"2\", size: \"Large\" });\n      await expectFee(page, \"$0.00\");\n    });\n  });\n});\n"
+ },
+ "verdict": {
+  "tests": 35,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}
