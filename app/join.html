@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Join the library</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="page">
+<h1>Join the library</h1>
+<form class="form" novalidate>
+<div><label for="name">Name</label> <input id="name" data-testid="join-name"> <span class="note" data-testid="join-name-error" hidden>Enter 2 to 40 characters</span></div>
+<div><label for="email">Email</label> <input id="email" data-testid="join-email"> <span class="note" data-testid="join-email-error" hidden>Enter an email address</span></div>
+<div><label for="postal">Postal code</label> <input id="postal" data-testid="join-postal"> <span class="note" data-testid="join-postal-error" hidden>Enter a postal code like V1Y 4N7</span></div>
+<div><label for="rules">I accept the rules</label> <input id="rules" type="checkbox" data-testid="join-rules"> <span class="note" data-testid="join-rules-error" hidden>Accept the rules to join</span></div>
+<button data-testid="join-submit">Join</button>
+</form>
+<div class="card" data-testid="card" hidden><p class="big" data-testid="card-welcome"></p><p data-testid="card-postal"></p></div>
+</main>
+<script>
+const WAIT = 250;
+const soon = (work) => setTimeout(work, WAIT);
+const $ = (id, root = document) => root.querySelector(`[data-testid="${id}"]`);
+const TOOLS = /*TOOLS*/[];
+const POSTAL = /^([a-z]\d[a-z]) ?(\d[a-z]\d)$/i;
+document.querySelector("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  soon(() => {
+    const name = $("join-name").value.trim();
+    const postal = $("join-postal").value.trim();
+    const problems = {
+      name: name.length < 2 || name.length > 40,
+      email: !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("join-email").value.trim()),
+      postal: !POSTAL.test(postal),
+      rules: !$("join-rules").checked,
+    };
+    for (const [field, wrong] of Object.entries(problems)) $(`join-${field}-error`).hidden = !wrong;
+    if (Object.values(problems).some(Boolean)) return;
+    document.querySelector("form").hidden = true;
+    $("card").hidden = false;
+    $("card-welcome").textContent = `Welcome, ${name}`;
+    $("card-postal").textContent = postal.toUpperCase().replace(POSTAL, "$1 $2");
+  });
+});
+</script>
+</body>
+</html>

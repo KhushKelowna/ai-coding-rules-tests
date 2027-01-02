@@ -1,0 +1,57 @@
+name: Run the sessions (live)
+
+# Label a pull request "rules-live" to run the sessions that are missing with Haiku, "rules-live-sonnet" with Sonnet, or
+# "rules-pilot" for a few sessions that only test the machinery. Claude Code runs on the owner's plan
+# (CLAUDE_CODE_OAUTH_TOKEN), never on an API key. Sessions are committed to the pull request's branch as they finish. If the
+# plan's limit cuts a run off, add the label again later: only what is missing runs.
+
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: contains(fromJSON('["rules-live", "rules-live-sonnet", "rules-pilot"]'), github.event.label.name) && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+    env:
+      BRANCH: ${{ github.head_ref }}
+      ARGS: ${{ github.event.label.name == 'rules-pilot' && '--repeats 1 --out pilot --only late-fee' || github.event.label.name == 'rules-live-sonnet' && '--model claude-sonnet-5-6' || '--model claude-haiku-5-5 --repeats 6' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - run: npm ci && npx playwright install --with-deps chromium-headless-shell
+      - name: Run the sessions that are missing
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          test -n "$CLAUDE_CODE_OAUTH_TOKEN" || { echo "::error::The secret CLAUDE_CODE_OAUTH_TOKEN is missing."; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          code=10
+          while [ "$code" -eq 10 ]; do
+            code=0
+            npm run --silent work -- $ARGS --at-most 10 || code=$?
+            mkdir -p pilot && git add sessions pilot
+            if ! git diff --cached --quiet; then
+              git commit -q -m "chore: record sessions" -m "Recorded by the live workflow (run ${{ github.run_id }})."
+              git pull -q --rebase origin "$BRANCH"
+              git push -q origin "HEAD:$BRANCH"
+            fi
+          done
+          if [ "$code" -eq 76 ]; then echo "::notice::Paused, because the plan is close to a limit. Add the label again later."; exit 0; fi
+          if [ "$code" -eq 75 ]; then echo "::warning::Cut off by the usage limit or an outage. Everything finished is saved. Add the label again to go on."; exit 1; fi
+          exit "$code"

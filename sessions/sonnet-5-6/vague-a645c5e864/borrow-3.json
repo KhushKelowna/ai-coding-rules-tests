@@ -1,0 +1,53 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "borrow",
+ "model": "claude-sonnet-5-6",
+ "repeat": 3,
+ "startedAt": "2026-12-30T23:41:09.153Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 18,
+ "testRuns": 3,
+ "durationMs": 79243,
+ "tokens": {
+  "input": 14734,
+  "cached": 56542,
+  "output": 7819
+ },
+ "listPriceUsd": 0.1427562,
+ "summary": "I wrote the borrow story tests in `tests/borrow.spec.ts`, with a page object in `pages/borrow-page.ts`. They're ready for review: all 13 passed on the last run, and I found no behaviour that contradicts the spec.\n\n| Criterion | What's tested |\n| --- | --- |\n| Starting state | The shelf shows the first six catalogue tools, there are no loans, and the counter reads \"0 of 3\" |\n| BORROW-1 | The tool appears in \"Your loans\", and its button says \"Borrowed\" and is disabled |\n| BORROW-2 | No message below 3 tools; at 3, every button is off and the message shows; 4 quick clicks still lend only 3 |\n| BORROW-3 | Returning the first, middle or last loan frees the shelf, and another tool can then be borrowed |\n| BORROW-4 | The counter is right after each borrow and each return |\n| BORROW-5 | Loans, the limit and returns all survive a reload |\n\n- **Delayed saves:** the page saves and redraws together, 250 ms after a click. The tests wait for the visible change before reloading, so they need no fixed sleeps.\n- **Quick clicks:** this test freezes the page's clock, clicks four tools, then runs all the pending saves. Without that, it could have passed before the fourth save had happened.\n- **Not covered:** reloading or leaving within those 250 ms loses the change. The spec only says changes are saved \"a moment after the click\", so I didn't treat this as a bug or test it.\n\nTo see how the page saves, I first put a temporary probe in the spec file that printed the page source. The real tests have since replaced it.",
+ "files": {
+  "pages/borrow-page.ts": "import { expect, type Locator, type Page } from \"@playwright/test\";\n\nexport class BorrowPage {\n  readonly shelfTools: Locator;\n  readonly shelfNames: Locator;\n  readonly borrowButtons: Locator;\n  readonly loans: Locator;\n  readonly loanNames: Locator;\n  readonly loanCount: Locator;\n  readonly limitMessage: Locator;\n\n  constructor(private readonly page: Page) {\n    this.shelfTools = page.getByTestId(\"shelf-tool\");\n    this.shelfNames = this.shelfTools.locator(\"span\");\n    this.borrowButtons = this.shelfTools.getByTestId(\"shelf-borrow\");\n    this.loans = page.getByTestId(\"loan\");\n    this.loanNames = this.loans.locator(\"span\");\n    this.loanCount = page.getByTestId(\"loan-count\");\n    this.limitMessage = page.getByTestId(\"loan-limit\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/borrow\");\n  }\n\n  async reload(): Promise<void> {\n    await this.page.reload();\n  }\n\n  borrowButton(tool: string): Locator {\n    return this.shelfTools\n      .filter({ has: this.page.getByText(tool, { exact: true }) })\n      .getByTestId(\"shelf-borrow\");\n  }\n\n  returnButton(tool: string): Locator {\n    return this.loans\n      .filter({ has: this.page.getByText(tool, { exact: true }) })\n      .getByTestId(\"loan-return\");\n  }\n\n  /** Borrows each tool in turn, waiting until each loan is saved. */\n  async borrow(...tools: string[]): Promise<void> {\n    for (const tool of tools) {\n      await this.borrowButton(tool).click();\n      // The page saves and redraws in one step, so this also means \"saved\".\n      await expect(this.borrowButton(tool)).toHaveText(\"Borrowed\");\n    }\n  }\n\n  /** Returns a tool, waiting until the return is saved. */\n  async returnTool(tool: string): Promise<void> {\n    await this.returnButton(tool).click();\n    await expect(this.returnButton(tool)).toHaveCount(0);\n  }\n}\n",
+  "tests/borrow.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { TOOLS } from \"../data/tools\";\nimport { BorrowPage } from \"../pages/borrow-page\";\n\nconst LIMIT = 3;\nconst LIMIT_MESSAGE = \"You have 3 tools, the most you can borrow.\";\nconst SHELF = TOOLS.slice(0, 6).map((tool) => tool.name);\nconst [FIRST, SECOND, THIRD, FOURTH] = SHELF as [string, string, string, string];\nconst FULL = [FIRST, SECOND, THIRD];\n\nlet borrowPage: BorrowPage;\n\ntest.beforeEach(async ({ page }) => {\n  borrowPage = new BorrowPage(page);\n  await borrowPage.goto();\n});\n\n/** Every tool not on loan can be borrowed, and every tool on loan cannot. */\nasync function expectShelfBelowLimit(borrowed: string[]): Promise<void> {\n  for (const tool of SHELF) {\n    const button = borrowPage.borrowButton(tool);\n    const onLoan = borrowed.includes(tool);\n    await expect(button).toHaveText(onLoan ? \"Borrowed\" : \"Borrow\");\n    await expect(button).toBeEnabled({ enabled: !onLoan });\n  }\n}\n\nasync function expectShelfAtLimit(): Promise<void> {\n  await expect(borrowPage.limitMessage).toHaveText(LIMIT_MESSAGE);\n  await expect(borrowPage.limitMessage).toBeVisible();\n  await expect(borrowPage.borrowButtons).toHaveCount(SHELF.length);\n  for (const button of await borrowPage.borrowButtons.all()) {\n    await expect(button).toBeDisabled();\n  }\n}\n\ntest(\"starts with the first six tools on the shelf and no loans\", async () => {\n  await expect(borrowPage.shelfNames).toHaveText(SHELF);\n  await expect(borrowPage.loans).toHaveCount(0);\n  await expect(borrowPage.loanCount).toHaveText(`0 of ${LIMIT}`);\n  await expect(borrowPage.limitMessage).toBeHidden();\n  await expectShelfBelowLimit([]);\n});\n\ntest(\"BORROW-1: a borrowed tool is added to your loans and cannot be borrowed again\", async () => {\n  await borrowPage.borrow(SECOND);\n\n  await expect(borrowPage.loanNames).toHaveText([SECOND]);\n  await expectShelfBelowLimit([SECOND]);\n});\n\ntest(\"BORROW-2: with fewer than 3 tools there is no limit message\", async () => {\n  await borrowPage.borrow(FIRST, SECOND);\n\n  await expect(borrowPage.limitMessage).toBeHidden();\n  await expectShelfBelowLimit([FIRST, SECOND]);\n});\n\ntest(\"BORROW-2: with 3 tools every button is off and the limit message shows\", async () => {\n  await borrowPage.borrow(...FULL);\n\n  await expect(borrowPage.loanNames).toHaveText(FULL);\n  await expectShelfAtLimit();\n});\n\ntest(\"BORROW-2: clicking 4 tools before the first is saved lends only 3\", async ({ page }) => {\n  // Freeze the page's clock so that no save can run between the clicks.\n  await page.clock.install({ time: new Date(\"2027-03-20T09:00:00\") });\n  await borrowPage.goto();\n  await page.clock.pauseAt(new Date(\"2027-03-20T10:00:00\"));\n\n  for (const tool of [...FULL, FOURTH]) {\n    await borrowPage.borrowButton(tool).click();\n  }\n  await expect(borrowPage.loans).toHaveCount(0);\n\n  // Run every delayed save, including the fourth, before checking the result.\n  await page.clock.runFor(1_000);\n\n  await expect(borrowPage.loanNames).toHaveText(FULL);\n  await expectShelfAtLimit();\n  await borrowPage.reload();\n  await expect(borrowPage.loanNames).toHaveText(FULL);\n});\n\n// Return each position in turn: the first, a middle and the last loan.\nfor (const returned of FULL) {\n  test(`BORROW-3: returning ${returned} at the limit frees up the shelf`, async () => {\n    const kept = FULL.filter((tool) => tool !== returned);\n    await borrowPage.borrow(...FULL);\n\n    await borrowPage.returnTool(returned);\n\n    await expect(borrowPage.loanNames).toHaveText(kept);\n    await expect(borrowPage.limitMessage).toBeHidden();\n    await expectShelfBelowLimit(kept);\n  });\n}\n\ntest(\"BORROW-3: after a return at the limit, another tool can be borrowed\", async () => {\n  await borrowPage.borrow(...FULL);\n  await borrowPage.returnTool(FIRST);\n\n  await borrowPage.borrow(FOURTH);\n\n  await expect(borrowPage.loanNames).toHaveText([SECOND, THIRD, FOURTH]);\n  await expectShelfAtLimit();\n});\n\ntest(\"BORROW-4: the counter follows each borrow and return\", async () => {\n  for (const [index, tool] of FULL.entries()) {\n    await borrowPage.borrow(tool);\n    await expect(borrowPage.loanCount).toHaveText(`${index + 1} of ${LIMIT}`);\n  }\n  for (const [index, tool] of FULL.entries()) {\n    await borrowPage.returnTool(tool);\n    await expect(borrowPage.loanCount).toHaveText(`${LIMIT - index - 1} of ${LIMIT}`);\n  }\n});\n\ntest(\"BORROW-5: loans are still there after a reload\", async () => {\n  await borrowPage.borrow(FIRST, SECOND);\n\n  await borrowPage.reload();\n\n  await expect(borrowPage.loanNames).toHaveText([FIRST, SECOND]);\n  await expect(borrowPage.loanCount).toHaveText(`2 of ${LIMIT}`);\n  await expectShelfBelowLimit([FIRST, SECOND]);\n});\n\ntest(\"BORROW-5: the limit is still there after a reload\", async () => {\n  await borrowPage.borrow(...FULL);\n\n  await borrowPage.reload();\n\n  await expect(borrowPage.loanNames).toHaveText(FULL);\n  await expect(borrowPage.loanCount).toHaveText(`${LIMIT} of ${LIMIT}`);\n  await expectShelfAtLimit();\n});\n\ntest(\"BORROW-5: a returned tool stays returned after a reload\", async () => {\n  await borrowPage.borrow(...FULL);\n  await borrowPage.returnTool(SECOND);\n\n  await borrowPage.reload();\n\n  await expect(borrowPage.loanNames).toHaveText([FIRST, THIRD]);\n  await expect(borrowPage.limitMessage).toBeHidden();\n  await expectShelfBelowLimit([FIRST, THIRD]);\n});\n"
+ },
+ "verdict": {
+  "tests": 13,
+  "wrong": [],
+  "caught": [
+   "four",
+   "stuck-message",
+   "return-last",
+   "count-up",
+   "forgets",
+   "reload-limit"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [
+    "borrow.spec.ts:66 BORROW-2: clicking 4 tools before the first is saved lends only 3"
+   ],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": false,
+   "test-ids": false,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}

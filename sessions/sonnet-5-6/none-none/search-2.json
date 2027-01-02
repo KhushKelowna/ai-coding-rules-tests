@@ -1,0 +1,51 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "search",
+ "model": "claude-sonnet-5-6",
+ "repeat": 2,
+ "startedAt": "2026-12-30T22:47:01.307Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 12,
+ "testRuns": 1,
+ "durationMs": 31450,
+ "tokens": {
+  "input": 6430,
+  "cached": 26313,
+  "output": 3911
+ },
+ "listPriceUsd": 0.0674453,
+ "summary": "The tests for SEARCH-1 to SEARCH-6 are ready for review in `tests/search.spec.ts`. All 12 passed on the one run, against the running site.\n\n| Criterion | What's checked |\n| --- | --- |\n| SEARCH-1 | All 12 names, in catalogue order |\n| SEARCH-2 | A match in the middle or end of a name, mixed case, and spaces around the text (one test each) |\n| SEARCH-3 | Each of the four categories, then text and category together |\n| SEARCH-4 | \"12 tools\", \"3 tools\", \"1 tool\" and \"0 tools\" |\n| SEARCH-5 | The message is hidden at first, appears when nothing matches and goes away again |\n| SEARCH-6 | \"Clear\" empties the box, sets \"All\" and restores the full list and count |\n\nFor your review:\n- **Page object:** I put the locators in `pages/search-page.ts`, since the README sets `pages/` aside for page objects.\n- **Delayed reload:** there are no fixed sleeps. Where a step checks the list or count after a change, the expected value differs from the previous one, so old results can't satisfy it.\n- **Expected data:** the full list and category lists come from `data/tools.ts`, and the text-search matches are written out by name.\n- **Typing:** the tests use `fill()`, which enters the text all at once. They don't cover what happens if results for an earlier keystroke arrive late while someone is still typing.",
+ "files": {
+  "pages/search-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class SearchPage {\n  readonly text: Locator;\n  readonly category: Locator;\n  readonly selectedCategory: Locator;\n  readonly clear: Locator;\n  readonly count: Locator;\n  readonly results: Locator;\n  readonly empty: Locator;\n\n  constructor(private readonly page: Page) {\n    this.text = page.getByTestId(\"search-text\");\n    this.category = page.getByTestId(\"search-category\");\n    this.selectedCategory = this.category.locator(\"option:checked\");\n    this.clear = page.getByTestId(\"search-clear\");\n    this.count = page.getByTestId(\"search-count\");\n    this.results = page.getByTestId(\"search-result\");\n    this.empty = page.getByTestId(\"search-empty\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/search\");\n  }\n}\n",
+  "tests/search.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { SearchPage } from \"../pages/search-page\";\nimport { CATEGORIES, TOOLS } from \"../data/tools\";\n\n// Story: specs/search.md\n// Results reload a moment after each change, so each step expects a list that\n// differs from the one before it. A stale list then can't pass the assertion.\n\nconst ALL_NAMES = TOOLS.map((tool) => tool.name);\n\nlet search: SearchPage;\n\ntest.beforeEach(async ({ page }) => {\n  search = new SearchPage(page);\n  await search.goto();\n  await expect(search.results).toHaveText(ALL_NAMES);\n});\n\ntest(\"SEARCH-1: at first lists all 12 tools in catalogue order\", async () => {\n  expect(ALL_NAMES).toHaveLength(12);\n  await expect(search.results).toHaveText(ALL_NAMES);\n});\n\ntest(\"SEARCH-2: keeps tools whose name contains the text anywhere\", async () => {\n  await search.text.fill(\"aw\");\n  await expect(search.results).toHaveText([\"Jigsaw\", \"Claw Hammer\", \"Hand Saw\"]);\n});\n\ntest(\"SEARCH-2: treats upper and lower case as the same\", async () => {\n  await search.text.fill(\"lEVEL\");\n  await expect(search.results).toHaveText([\"Spirit Level\", \"Laser Level\"]);\n});\n\ntest(\"SEARCH-2: ignores spaces before and after the text\", async () => {\n  await search.text.fill(\"   drill   \");\n  await expect(search.results).toHaveText([\"Cordless Drill\"]);\n});\n\nfor (const category of CATEGORIES) {\n  test(`SEARCH-3: choosing ${category} keeps the tools in it`, async () => {\n    await search.category.selectOption({ label: category });\n    await expect(search.results).toHaveText(\n      TOOLS.filter((tool) => tool.category === category).map((tool) => tool.name),\n    );\n  });\n}\n\ntest(\"SEARCH-3: a tool has to match both text and category\", async () => {\n  await search.text.fill(\"saw\");\n  await expect(search.results).toHaveText([\"Jigsaw\", \"Hand Saw\"]);\n\n  await search.category.selectOption({ label: \"Hand\" });\n  await expect(search.results).toHaveText([\"Hand Saw\"]);\n\n  // Changing the text keeps the category.\n  await search.text.fill(\"s\");\n  await expect(search.results).toHaveText([\"Hand Saw\", \"Socket Set\"]);\n});\n\ntest(\"SEARCH-4: the count says how many tools are shown\", async () => {\n  await expect(search.count).toHaveText(\"12 tools\");\n\n  await search.category.selectOption({ label: \"Garden\" });\n  await expect(search.count).toHaveText(\"3 tools\");\n\n  await search.text.fill(\"rake\");\n  await expect(search.count).toHaveText(\"1 tool\");\n\n  await search.text.fill(\"drill\");\n  await expect(search.count).toHaveText(\"0 tools\");\n});\n\ntest('SEARCH-5: \"No tools found\" shows only while nothing matches', async () => {\n  await expect(search.empty).toBeHidden();\n\n  await search.text.fill(\"chainsaw\");\n  await expect(search.empty).toHaveText(\"No tools found\");\n  await expect(search.empty).toBeVisible();\n  await expect(search.results).toHaveCount(0);\n\n  await search.text.fill(\"saw\");\n  await expect(search.results).toHaveText([\"Jigsaw\", \"Hand Saw\"]);\n  await expect(search.empty).toBeHidden();\n});\n\ntest('SEARCH-6: \"Clear\" resets the search and lists every tool', async () => {\n  await search.text.fill(\"saw\");\n  await search.category.selectOption({ label: \"Hand\" });\n  await expect(search.results).toHaveText([\"Hand Saw\"]);\n\n  await search.clear.click();\n\n  await expect(search.text).toHaveValue(\"\");\n  await expect(search.selectedCategory).toHaveText(\"All\");\n  await expect(search.results).toHaveText(ALL_NAMES);\n  await expect(search.count).toHaveText(\"12 tools\");\n});\n"
+ },
+ "verdict": {
+  "tests": 12,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "stuck-empty",
+   "clear-category"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": false,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}

@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # The browser's system packages come from a mirror that once took 14 minutes on its own.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run site
+
+  # REQ-CHECK-005: the reference suites must catch every planted bug.
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        story: [search, borrow, late-fee, waitlist, join, renew]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run validate -- --story ${{ matrix.story }}
+
+  # REQ-GATE: rules that make the agent's work worse can't be merged. Reads saved sessions only.
+  rules:
+    name: Rules gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - shell: bash
+        run: |
+          set -o pipefail
+          npm run --silent gate | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # REQ-CHECK-006: the saved results must be what running the tests again shows.
+  results:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run score -- --check --shard ${{ matrix.shard }}/20 --out shard-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "results-${{ matrix.shard }}", path: "shard-${{ matrix.shard }}.json" }
+
+  # The limit of 1 in 10 is for all sessions together.
+  steady:
+    name: Same results again
+    needs: results
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/shards, pattern: results-*, merge-multiple: true }
+      - run: npm run score -- --total /tmp/shards

@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "search",
+ "model": "claude-haiku-5-5",
+ "repeat": 4,
+ "startedAt": "2026-12-31T03:31:04.173Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 12,
+ "testRuns": 2,
+ "durationMs": 60425,
+ "tokens": {
+  "input": 20062,
+  "cached": 92624,
+  "output": 10566
+ },
+ "listPriceUsd": 0.010220039999999998,
+ "summary": "The search tests are ready for review: 6 tests in `tests/search.spec.ts`, all passing, with the page object in `pages/search-page.ts`.\n\n- **Test per criterion:** The house rules say both \"at most 3 tests for a story\" and \"every criterion has at least one test\", and each title starts with one criterion id. I read these as one test per criterion, so there are six tests, one for each of SEARCH-1 to SEARCH-6.\n- **Test data:** Tool names come from `data/tools.ts`. Each test uses the main path, with a few values chosen so that a skipped rule changes the result:\n  - SEARCH-2 searches `\"  RILL  \"` to cover mid-name match, case, and spaces together.\n  - SEARCH-3 combines Power with `\"saw\"`, which gives Jigsaw alone; text alone would also return Hand Saw.\n  - SEARCH-4 uses `\"t\"` for \"5 tools\" and `\"rill\"` for \"1 tool\".\n- **Fix during the run:** My first choice for SEARCH-4 was `\"s\"`, which I miscounted as five matches. The site correctly showed 8, so I switched to `\"t\"`.",
+ "files": {
+  "pages/search-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class SearchPage {\n  readonly text: Locator;\n  readonly category: Locator;\n  readonly clear: Locator;\n  readonly count: Locator;\n  readonly results: Locator;\n  readonly empty: Locator;\n\n  constructor(private readonly page: Page) {\n    this.text = page.getByTestId(\"search-text\");\n    this.category = page.getByTestId(\"search-category\");\n    this.clear = page.getByTestId(\"search-clear\");\n    this.count = page.getByTestId(\"search-count\");\n    this.results = page.getByTestId(\"search-result\");\n    this.empty = page.getByTestId(\"search-empty\");\n  }\n\n  async open() {\n    await this.page.goto(\"/search\");\n  }\n\n  async searchFor(text: string) {\n    await this.text.fill(text);\n  }\n\n  async chooseCategory(category: string) {\n    await this.category.selectOption(category);\n  }\n\n  async clearSearch() {\n    await this.clear.click();\n  }\n}\n",
+  "tests/search.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { SearchPage } from \"../pages/search-page\";\nimport { TOOLS } from \"../data/tools\";\n\n// Tool names come from data/tools.ts, in catalogue order.\nconst cordlessDrill = TOOLS[0].name;\nconst jigsaw = TOOLS[2].name;\n\ntest(\"SEARCH-1: lists all 12 tools in catalogue order\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.open();\n\n  await expect(search.results).toHaveText(TOOLS.map((tool) => tool.name));\n});\n\ntest(\"SEARCH-2: matches part of a name, ignoring case and surrounding spaces\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.open();\n\n  await search.searchFor(\"  RILL  \");\n\n  await expect(search.results).toHaveText([cordlessDrill]);\n});\n\ntest(\"SEARCH-3: keeps only tools that match both the text and the category\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.open();\n\n  // \"saw\" matches Jigsaw (Power) and Hand Saw (Hand); Power alone matches three.\n  await search.chooseCategory(\"Power\");\n  await search.searchFor(\"saw\");\n\n  await expect(search.results).toHaveText([jigsaw]);\n});\n\ntest(\"SEARCH-4: says \\\"5 tools\\\" for five matches and \\\"1 tool\\\" for one\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.open();\n\n  // \"t\" matches exactly five tools: Orbital Sander, Socket Set, Spirit Level, Tape Measure, Hedge Trimmer.\n  await search.searchFor(\"t\");\n  await expect(search.count).toHaveText(\"5 tools\");\n\n  await search.searchFor(\"rill\");\n  await expect(search.count).toHaveText(\"1 tool\");\n});\n\ntest(\"SEARCH-5: shows \\\"No tools found\\\" when nothing matches, and hides it once something does\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.open();\n\n  await search.searchFor(\"zzz\");\n  await expect(search.empty).toBeVisible();\n  await expect(search.results).toHaveCount(0);\n\n  await search.searchFor(\"rill\");\n  await expect(search.results).toHaveText([cordlessDrill]);\n  await expect(search.empty).toBeHidden();\n});\n\ntest(\"SEARCH-6: Clear empties the search, resets the category to All and lists every tool\", { tag: \"@search\" }, async ({ page }) => {\n  const search = new SearchPage(page);\n  await search.open();\n\n  await search.searchFor(\"rill\");\n  await search.chooseCategory(\"Garden\");\n  await expect(search.empty).toBeVisible();\n\n  await search.clearSearch();\n\n  await expect(search.text).toHaveValue(\"\");\n  await expect(search.category).toHaveValue(\"All\");\n  await expect(search.count).toHaveText(\"12 tools\");\n  await expect(search.results).toHaveText(TOOLS.map((tool) => tool.name));\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "stuck-empty",
+   "clear-category"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

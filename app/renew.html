@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Renew a loan</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="page">
+<h1>Renew a loan</h1>
+<p class="count">Today is 20 March 2027</p>
+<ul class="list"></ul>
+<button type="button" data-testid="renew-all">Renew all</button>
+<p class="big" data-testid="renew-summary" hidden></p>
+</main>
+<script>
+const WAIT = 250;
+const soon = (work) => setTimeout(work, WAIT);
+const $ = (id, root = document) => root.querySelector(`[data-testid="${id}"]`);
+const TOOLS = /*TOOLS*/[];
+const TODAY = "2027-03-20";
+const loans = [
+  { tool: "Cordless Drill", due: "2027-03-27", waiting: false, left: 2 },
+  { tool: "Hand Saw", due: "2027-03-20", waiting: false, left: 2 },
+  { tool: "Laser Level", due: "2027-03-24", waiting: true, left: 2 },
+  { tool: "Leaf Rake", due: "2027-03-19", waiting: false, left: 2 },
+];
+const readable = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const later = (date, days) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+const overdue = (loan) => loan.due < TODAY;
+const canRenew = (loan) => loan.left > 0 && !loan.waiting && !overdue(loan);
+function status(loan) {
+  if (overdue(loan)) return "Overdue";
+  if (loan.waiting) return "Someone is waiting";
+  if (loan.left === 0) return "No renewals left";
+  return loan.left === 1 ? "1 renewal left" : `${loan.left} renewals left`;
+}
+function renew(loan) {
+  loan.due = later(loan.due, 7);
+  loan.left -= 1;
+}
+function show() {
+  document.querySelector("ul").innerHTML = loans.map((loan, index) => `<li class="item" data-testid="renew-loan"><b data-testid="renew-tool">${loan.tool}</b> <span data-testid="renew-due">${readable(loan.due)}</span> <span class="note" data-testid="renew-status">${status(loan)}</span> <button type="button" data-testid="renew-button" data-index="${index}"${canRenew(loan) ? "" : " disabled"}>Renew</button></li>`).join("");
+}
+document.querySelector("ul").addEventListener("click", (event) => {
+  const { index } = event.target.dataset;
+  if (index !== undefined) soon(() => { if (canRenew(loans[index])) renew(loans[index]); show(); });
+});
+$("renew-all").addEventListener("click", () => soon(() => {
+  const able = loans.filter((loan) => canRenew(loan));
+  able.forEach((loan) => renew(loan));
+  $("renew-summary").textContent = able.length === 1 ? "1 loan renewed" : `${able.length} loans renewed`;
+  $("renew-summary").hidden = false;
+  show();
+}));
+show();
+</script>
+</body>
+</html>

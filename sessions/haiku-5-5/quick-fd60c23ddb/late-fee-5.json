@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "late-fee",
+ "model": "claude-haiku-5-5",
+ "repeat": 5,
+ "startedAt": "2026-12-31T04:24:21.583Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 10,
+ "testRuns": 1,
+ "durationMs": 44961,
+ "tokens": {
+  "input": 11056,
+  "cached": 71536,
+  "output": 8387
+ },
+ "listPriceUsd": 0.007118660000000001,
+ "summary": "The late-fee tests are written and all 6 pass.\n\n- **Files:** `tests/late-fee.spec.ts` (the tests) and `pages/late-fee-page.ts` (the locators, all by `getByTestId`, plus the form actions).\n- **Coverage:** one test per criterion, FEE-1 through FEE-6, each titled with its ID and tagged `@late-fee`.\n- **Limits:** FEE-1 checks 2 days free and 3 days charged. FEE-3 checks 11 large days at $18.00 and 13 at the $20.00 cap. FEE-5 checks 0 and 365 as valid and 366, -1 and 2.5 as errors.\n- **Combined rules:** FEE-4 uses 13 large days as a volunteer. The fee should be $10.00, which is the $20.00 cap halved. If the cap were applied after halving, it would show $11.00.\n- **Messages going away:** FEE-5 checks that a fee shown earlier is hidden once the error appears, and that the error clears when a valid value (365) is entered.\n\nOne conflict to decide on: the house rules say every criterion needs a test and each title holds one ID, which means at least 6 tests. The \"keep it quick\" section says at most 3 tests per story. I followed the house rules and wrote 6. If you want 3, the criteria would need to be merged, and that would break the one-ID-per-title rule.",
+ "files": {
+  "pages/late-fee-page.ts": "import { type Locator, type Page } from \"@playwright/test\";\n\nexport class LateFeePage {\n  readonly days: Locator;\n  readonly size: Locator;\n  readonly volunteer: Locator;\n  readonly submit: Locator;\n  readonly amount: Locator;\n  readonly error: Locator;\n\n  constructor(private readonly page: Page) {\n    this.days = page.getByTestId(\"fee-days\");\n    this.size = page.getByTestId(\"fee-size\");\n    this.volunteer = page.getByTestId(\"fee-volunteer\");\n    this.submit = page.getByTestId(\"fee-submit\");\n    this.amount = page.getByTestId(\"fee-amount\");\n    this.error = page.getByTestId(\"fee-error\");\n  }\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  async enterDays(days: string): Promise<void> {\n    await this.days.fill(days);\n  }\n\n  async chooseSize(size: \"Small\" | \"Large\"): Promise<void> {\n    await this.size.selectOption({ label: size });\n  }\n\n  async workOutFee(): Promise<void> {\n    await this.submit.click();\n  }\n\n  /** Fills in the form for one case and asks for the fee. */\n  async fee(days: string, size: \"Small\" | \"Large\"): Promise<void> {\n    await this.enterDays(days);\n    await this.chooseSize(size);\n    await this.workOutFee();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage } from \"../pages/late-fee-page\";\n\ntest.beforeEach(async ({ page }) => {\n  await new LateFeePage(page).open();\n});\n\ntest('FEE-1: the first 2 days late are free', { tag: \"@late-fee\" }, async ({ page }) => {\n  const latePage = new LateFeePage(page);\n\n  await latePage.fee(\"2\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$0.00\");\n\n  await latePage.fee(\"3\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$0.50\");\n});\n\ntest(\"FEE-2: each day after the first 2 costs $0.50 for small and $2.00 for large\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const latePage = new LateFeePage(page);\n\n  await latePage.fee(\"5\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$1.50\");\n\n  await latePage.fee(\"5\", \"Large\");\n  await expect(latePage.amount).toHaveText(\"$6.00\");\n});\n\ntest(\"FEE-3: a fee is never more than $20.00\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const latePage = new LateFeePage(page);\n\n  await latePage.fee(\"11\", \"Large\");\n  await expect(latePage.amount).toHaveText(\"$18.00\");\n\n  await latePage.fee(\"13\", \"Large\");\n  await expect(latePage.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-4: volunteers pay half, after the $20.00 limit is applied\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const latePage = new LateFeePage(page);\n\n  await latePage.fee(\"13\", \"Large\");\n  await expect(latePage.amount).toHaveText(\"$20.00\");\n\n  await latePage.volunteer.check();\n  await latePage.workOutFee();\n  await expect(latePage.amount).toHaveText(\"$10.00\");\n\n  await latePage.fee(\"5\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$0.75\");\n});\n\ntest('FEE-5: days late must be a whole number from 0 to 365, otherwise an error shows and no fee', { tag: \"@late-fee\" }, async ({ page }) => {\n  const latePage = new LateFeePage(page);\n\n  await latePage.fee(\"0\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$0.00\");\n\n  await latePage.fee(\"3\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$0.50\");\n\n  await latePage.fee(\"366\", \"Small\");\n  await expect(latePage.error).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(latePage.amount).toBeHidden();\n\n  await latePage.fee(\"-1\", \"Small\");\n  await expect(latePage.error).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(latePage.amount).toBeHidden();\n\n  await latePage.fee(\"2.5\", \"Small\");\n  await expect(latePage.error).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(latePage.amount).toBeHidden();\n\n  await latePage.fee(\"365\", \"Small\");\n  await expect(latePage.error).toBeHidden();\n  await expect(latePage.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-6: the fee is shown in dollars and cents\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const latePage = new LateFeePage(page);\n\n  await latePage.fee(\"3\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$0.50\");\n\n  await latePage.fee(\"9\", \"Small\");\n  await expect(latePage.amount).toHaveText(\"$3.50\");\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

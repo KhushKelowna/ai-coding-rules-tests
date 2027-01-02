@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Work out a late fee</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="page">
+<h1>Work out a late fee</h1>
+<form class="form" novalidate>
+<label for="days">Days late</label> <input id="days" inputmode="numeric" data-testid="fee-days">
+<label for="size">Size</label> <select id="size" data-testid="fee-size"><option>Small</option><option>Large</option></select>
+<label for="volunteer">Volunteer</label> <input id="volunteer" type="checkbox" data-testid="fee-volunteer">
+<button data-testid="fee-submit">Work out fee</button>
+</form>
+<p class="note" role="alert" data-testid="fee-error" hidden>Enter a whole number from 0 to 365</p>
+<p class="big" data-testid="fee-amount" hidden></p>
+</main>
+<script>
+const WAIT = 250;
+const soon = (work) => setTimeout(work, WAIT);
+const $ = (id, root = document) => root.querySelector(`[data-testid="${id}"]`);
+const TOOLS = /*TOOLS*/[];
+function feeInCents(days, large, volunteer) {
+  const paidDays = Math.max(0, days - 2);
+  const fee = Math.min(paidDays * (large ? 200 : 50), 2000);
+  return volunteer ? fee / 2 : fee;
+}
+document.querySelector("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  soon(() => {
+    const text = $("fee-days").value.trim();
+    const good = /^\d+$/.test(text) && Number(text) <= 365;
+    $("fee-error").hidden = good;
+    $("fee-amount").hidden = !good;
+    if (!good) return;
+    const cents = feeInCents(Number(text), $("fee-size").value === "Large", $("fee-volunteer").checked);
+    $("fee-amount").textContent = `$${(cents / 100).toFixed(2)}`;
+  });
+});
+</script>
+</body>
+</html>

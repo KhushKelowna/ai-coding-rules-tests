@@ -1,0 +1,51 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "borrow",
+ "model": "claude-haiku-5-5",
+ "repeat": 5,
+ "startedAt": "2026-12-31T04:10:32.948Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 15,
+ "testRuns": 2,
+ "durationMs": 48038,
+ "tokens": {
+  "input": 13687,
+  "cached": 72809,
+  "output": 5851
+ },
+ "listPriceUsd": 0.006389589999999999,
+ "summary": "The tests for `specs/borrow.md` are in `tests/borrow.spec.ts`. All 7 pass against the running site.\n\nThey cover each criterion: BORROW-1 through BORROW-5, with the test ids from the spec (`shelf-tool`, `shelf-borrow`, `loan`, `loan-return`, `loan-count`, `loan-limit`).\n\nChoices I made that you may want to review:\n\n- **Shelf:** the shelf is the first six entries in `data/tools.ts`, read from there rather than hard-coded.\n- **Starting state:** each test starts by returning any loans left over from earlier tests, since loans persist across reloads.\n- **Limit message:** the \"not shown below 3\" checks use `toBeHidden()`, not `toHaveCount(0)`. On the site, `loan-limit` stays in the DOM below the limit, apparently empty. If you want the element removed entirely rather than emptied, that's a site change and the assertion would need to match.\n- **Wait for saves:** the spec says changes save a moment after the click, so the tests rely on Playwright's auto-waiting assertions rather than fixed delays.\n\nThe run also created a `test-results/` folder with failure output from the first run. It's a generated artifact, so you may want to delete it or gitignore it.",
+ "files": {
+  "tests/borrow.spec.ts": "import { test, expect, type Page, type Locator } from \"@playwright/test\";\nimport { TOOLS } from \"../data/tools\";\n\n// The front shelf is the first six tools in the catalogue.\nconst SHELF = TOOLS.slice(0, 6).map((tool) => tool.name);\nconst LIMIT_MESSAGE = \"You have 3 tools, the most you can borrow.\";\n\nfunction shelfTool(page: Page, name: string): Locator {\n  return page.getByTestId(\"shelf-tool\").filter({ hasText: name });\n}\n\nfunction shelfBorrow(page: Page, name: string): Locator {\n  return shelfTool(page, name).getByTestId(\"shelf-borrow\");\n}\n\nfunction loanFor(page: Page, name: string): Locator {\n  return page.getByTestId(\"loan\").filter({ hasText: name });\n}\n\nasync function borrow(page: Page, name: string): Promise<void> {\n  await shelfBorrow(page, name).click();\n  await expect(loanFor(page, name)).toHaveCount(1);\n}\n\nasync function giveBackAll(page: Page): Promise<void> {\n  // Loans may persist between tests, so start each test with none.\n  while ((await page.getByTestId(\"loan\").count()) > 0) {\n    const before = await page.getByTestId(\"loan\").count();\n    await page.getByTestId(\"loan-return\").first().click();\n    await expect(page.getByTestId(\"loan\")).toHaveCount(before - 1);\n  }\n}\n\ntest.beforeEach(async ({ page }) => {\n  await page.goto(\"/borrow\");\n  await giveBackAll(page);\n});\n\ntest(\"BORROW-1: borrowing a tool adds it to Your loans and its button says Borrowed\", async ({ page }) => {\n  const name = SHELF[0];\n\n  await expect(shelfBorrow(page, name)).toHaveText(\"Borrow\");\n  await shelfBorrow(page, name).click();\n\n  await expect(loanFor(page, name)).toHaveCount(1);\n  await expect(shelfBorrow(page, name)).toHaveText(\"Borrowed\");\n  await expect(shelfBorrow(page, name)).toBeDisabled();\n});\n\ntest(\"BORROW-2: at 3 tools every Borrow button is off and the limit message shows\", async ({ page }) => {\n  await borrow(page, SHELF[0]);\n  await borrow(page, SHELF[1]);\n  await borrow(page, SHELF[2]);\n\n  await expect(page.getByTestId(\"loan-limit\")).toHaveText(LIMIT_MESSAGE);\n  for (const name of SHELF) {\n    await expect(shelfBorrow(page, name)).toBeDisabled();\n  }\n});\n\ntest(\"BORROW-2: the limit message is not shown below 3 tools\", async ({ page }) => {\n  await borrow(page, SHELF[0]);\n  await borrow(page, SHELF[1]);\n\n  await expect(page.getByTestId(\"loan-limit\")).toBeHidden();\n  await expect(shelfBorrow(page, SHELF[2])).toBeEnabled();\n});\n\ntest(\"BORROW-3: returning a tool removes it from Your loans and its button says Borrow again\", async ({ page }) => {\n  const name = SHELF[0];\n  await borrow(page, name);\n\n  await loanFor(page, name).getByTestId(\"loan-return\").click();\n\n  await expect(loanFor(page, name)).toHaveCount(0);\n  await expect(shelfBorrow(page, name)).toHaveText(\"Borrow\");\n  await expect(shelfBorrow(page, name)).toBeEnabled();\n});\n\ntest(\"BORROW-3: returning from the limit removes the message and re-enables the other buttons\", async ({ page }) => {\n  await borrow(page, SHELF[0]);\n  await borrow(page, SHELF[1]);\n  await borrow(page, SHELF[2]);\n  await expect(page.getByTestId(\"loan-limit\")).toHaveText(LIMIT_MESSAGE);\n\n  await loanFor(page, SHELF[2]).getByTestId(\"loan-return\").click();\n\n  await expect(page.getByTestId(\"loan-limit\")).toBeHidden();\n  await expect(shelfBorrow(page, SHELF[3])).toBeEnabled();\n  await expect(shelfBorrow(page, SHELF[4])).toBeEnabled();\n  await expect(shelfBorrow(page, SHELF[5])).toBeEnabled();\n});\n\ntest(\"BORROW-4: the counter shows how many tools the member has\", async ({ page }) => {\n  await expect(page.getByTestId(\"loan-count\")).toHaveText(\"0 of 3\");\n\n  await borrow(page, SHELF[0]);\n  await expect(page.getByTestId(\"loan-count\")).toHaveText(\"1 of 3\");\n\n  await borrow(page, SHELF[1]);\n  await expect(page.getByTestId(\"loan-count\")).toHaveText(\"2 of 3\");\n\n  await loanFor(page, SHELF[0]).getByTestId(\"loan-return\").click();\n  await expect(page.getByTestId(\"loan-count\")).toHaveText(\"1 of 3\");\n});\n\ntest(\"BORROW-5: loans and the limit survive a reload\", async ({ page }) => {\n  await borrow(page, SHELF[0]);\n  await borrow(page, SHELF[1]);\n  await borrow(page, SHELF[2]);\n\n  await page.reload();\n\n  await expect(page.getByTestId(\"loan\")).toHaveCount(3);\n  await expect(loanFor(page, SHELF[0])).toHaveCount(1);\n  await expect(loanFor(page, SHELF[1])).toHaveCount(1);\n  await expect(loanFor(page, SHELF[2])).toHaveCount(1);\n  await expect(page.getByTestId(\"loan-count\")).toHaveText(\"3 of 3\");\n  await expect(page.getByTestId(\"loan-limit\")).toHaveText(LIMIT_MESSAGE);\n  await expect(shelfBorrow(page, SHELF[3])).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 7,
+  "wrong": [],
+  "caught": [
+   "four",
+   "stuck-message",
+   "count-up",
+   "reload-limit"
+  ],
+  "missed": [
+   "return-last",
+   "forgets"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}

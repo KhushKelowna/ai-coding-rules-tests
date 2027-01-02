@@ -1,0 +1,31 @@
+{
+  "name": "ai-coding-rules-tests",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "validate": "tsx scripts/validate.ts",
+    "work": "tsx scripts/work.ts",
+    "score": "tsx scripts/score.ts",
+    "gate": "tsx scripts/gate.ts",
+    "site": "tsx scripts/build-site.ts"
+  },
+  "dependencies": {
+    "@playwright/test": "1.63.0",
+    "typescript": "6.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "tsx": "4.23.16",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

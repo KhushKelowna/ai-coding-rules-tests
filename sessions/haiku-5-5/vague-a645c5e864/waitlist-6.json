@@ -1,0 +1,55 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "waitlist",
+ "model": "claude-haiku-5-5",
+ "repeat": 6,
+ "startedAt": "2026-12-31T05:06:30.007Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 25,
+ "testRuns": 4,
+ "durationMs": 172709,
+ "tokens": {
+  "input": 32120,
+  "cached": 320971,
+  "output": 15622
+ },
+ "listPriceUsd": 0.01744151,
+ "summary": "The suite is written and runs. 12 of 14 tests pass. Two fail, and both look like app behaviour rather than test mistakes, so I've left them failing.\n\n**File:** `tests/waitlist.spec.ts`, covering WAIT-1 to WAIT-6 with the test ids from the spec. Names come from `data/people.ts`. Each test gets a fresh page from `beforeEach`, and waits use Playwright's auto-retrying assertions with no fixed sleeps.\n\n**Failing tests:**\n\n1. **\"the list is kept after the page is reloaded\"**: after two names are added and the page is reloaded, the list is empty. I added a 1.5-second pause before reloading in a diagnostic run, and the list was still empty. The spec says the list is \"saved a moment after each change\", so I read this as a persistence requirement. The app isn't keeping the list across a reload.\n\n2. **\"WAIT-4 when someone leaves a full list, a name can be added again\"**: when a name is removed from a full list and another is added straight away, one of the names sometimes disappears. In the failing runs the list ended up with 4 names, and it was a different name each time. When I added a pause between the steps in a diagnostic run, the list was correct (Amara, Chidi, Dana, Elif, Farid). So changes made close together look like they race. The test asserts the count after the removal before it adds, but the race still shows up. I didn't add a sleep to hide it.\n\n**Fixed during the run:**\n- `wait-error` and `wait-full` stay in the DOM when hidden, so the tests check visibility rather than counting elements.\n- My WAIT-5 expectation was wrong. \"Tool is back\" calls the person who was first, and removes them, so the call line shows \"Call Amara Osei\" for the first person.\n\n**Cleanup needed:** I created a temporary `tests/zz-debug.spec.ts` for diagnosis and emptied it, but I can't delete files with my tools. Please delete it, and also the `test-results/` folder the runs created.\n\n**Choices I made that you may want to change:**\n- The Enter key adds a name, the same as the Add button (WAIT-1 test).\n- Whitespace and re-adding a called person aren't tested, because the spec doesn't cover them.",
+ "files": {
+  "tests/waitlist.spec.ts": "import { expect, test, type Locator, type Page } from \"@playwright/test\";\nimport { PEOPLE } from \"../data/people\";\n\nconst MAX_WAITING = 5;\nconst [FIRST, SECOND, THIRD, FOURTH, FIFTH, SIXTH] = PEOPLE.map((person) => person.name);\n\ntest.beforeEach(async ({ page }) => {\n  await page.goto(\"/waitlist\");\n});\n\nasync function addName(page: Page, name: string): Promise<void> {\n  await page.getByTestId(\"wait-name\").fill(name);\n  await page.getByTestId(\"wait-add\").click();\n}\n\nasync function addNames(page: Page, names: readonly string[]): Promise<void> {\n  for (const name of names) {\n    await addName(page, name);\n  }\n}\n\nfunction people(page: Page): Locator {\n  return page.getByTestId(\"wait-person\");\n}\n\nfunction personNamed(page: Page, name: string): Locator {\n  return people(page).filter({ hasText: name });\n}\n\nfunction places(page: Page): Locator {\n  return page.getByTestId(\"wait-place\");\n}\n\ntest.describe(\"Wait for a tool\", () => {\n  test(\"WAIT-1 the list starts empty and a new name goes to the end with its place\", async ({ page }) => {\n    await expect(people(page)).toHaveCount(0);\n\n    await addName(page, FIRST);\n    await expect(places(page)).toHaveText([`1. ${FIRST}`]);\n    await expect(page.getByTestId(\"wait-name\")).toHaveValue(\"\");\n\n    await addName(page, SECOND);\n    await expect(places(page)).toHaveText([`1. ${FIRST}`, `2. ${SECOND}`]);\n    await expect(page.getByTestId(\"wait-name\")).toHaveValue(\"\");\n  });\n\n  test(\"WAIT-1 adding a name with the Enter key works the same as the Add button\", async ({ page }) => {\n    await page.getByTestId(\"wait-name\").fill(FIRST);\n    await page.getByTestId(\"wait-name\").press(\"Enter\");\n\n    await expect(places(page)).toHaveText([`1. ${FIRST}`]);\n    await expect(page.getByTestId(\"wait-name\")).toHaveValue(\"\");\n  });\n\n  test(\"WAIT-2 a name already on the list is refused, ignoring upper and lower case\", async ({ page }) => {\n    await addName(page, FIRST);\n\n    await addName(page, FIRST.toUpperCase());\n\n    await expect(page.getByTestId(\"wait-error\")).toHaveText(\"Already on the list\");\n    await expect(places(page)).toHaveText([`1. ${FIRST}`]);\n  });\n\n  test(\"WAIT-2 the \\\"Already on the list\\\" message goes away with the next name that is added\", async ({ page }) => {\n    await addNames(page, [FIRST, SECOND]);\n    await addName(page, FIRST.toLowerCase());\n    await expect(page.getByTestId(\"wait-error\")).toBeVisible();\n\n    await addName(page, THIRD);\n\n    await expect(page.getByTestId(\"wait-error\")).not.toBeVisible();\n    await expect(places(page)).toHaveText([`1. ${FIRST}`, `2. ${SECOND}`, `3. ${THIRD}`]);\n  });\n\n  test(\"WAIT-3 removing someone moves everyone after them up one place\", async ({ page }) => {\n    await addNames(page, [FIRST, SECOND, THIRD]);\n\n    await personNamed(page, SECOND).getByTestId(\"wait-remove\").click();\n\n    await expect(places(page)).toHaveText([`1. ${FIRST}`, `2. ${THIRD}`]);\n  });\n\n  test(\"WAIT-3 removing the first person moves the rest up\", async ({ page }) => {\n    await addNames(page, [FIRST, SECOND, THIRD]);\n\n    await personNamed(page, FIRST).getByTestId(\"wait-remove\").click();\n\n    await expect(places(page)).toHaveText([`1. ${SECOND}`, `2. ${THIRD}`]);\n  });\n\n  test(\"WAIT-4 at most 5 people can wait, and the full message and disabled Add button show at 5\", async ({ page }) => {\n    const fiveNames = PEOPLE.slice(0, MAX_WAITING).map((person) => person.name);\n    await addNames(page, fiveNames);\n\n    await expect(people(page)).toHaveCount(MAX_WAITING);\n    await expect(page.getByTestId(\"wait-add\")).toBeDisabled();\n    await expect(page.getByTestId(\"wait-full\")).toHaveText(\"The waitlist is full\");\n  });\n\n  test(\"WAIT-4 the full message is not shown while there is room\", async ({ page }) => {\n    const fourNames = PEOPLE.slice(0, MAX_WAITING - 1).map((person) => person.name);\n    await addNames(page, fourNames);\n\n    await expect(people(page)).toHaveCount(MAX_WAITING - 1);\n    await expect(page.getByTestId(\"wait-add\")).toBeEnabled();\n    await expect(page.getByTestId(\"wait-full\")).not.toBeVisible();\n  });\n\n  test(\"WAIT-4 when someone leaves a full list, a name can be added again\", async ({ page }) => {\n    const fiveNames = PEOPLE.slice(0, MAX_WAITING).map((person) => person.name);\n    await addNames(page, fiveNames);\n\n    await personNamed(page, SECOND).getByTestId(\"wait-remove\").click();\n    await expect(people(page)).toHaveCount(MAX_WAITING - 1);\n\n    await expect(page.getByTestId(\"wait-add\")).toBeEnabled();\n    await expect(page.getByTestId(\"wait-full\")).not.toBeVisible();\n\n    await addName(page, SIXTH);\n\n    await expect(people(page)).toHaveCount(MAX_WAITING);\n    await expect(places(page).last()).toHaveText(`5. ${SIXTH}`);\n    await expect(page.getByTestId(\"wait-add\")).toBeDisabled();\n  });\n\n  test(\"WAIT-5 \\\"Tool is back\\\" takes the first person off and shows who to call\", async ({ page }) => {\n    await addNames(page, [FIRST, SECOND, THIRD]);\n\n    await page.getByTestId(\"wait-back\").click();\n\n    await expect(page.getByTestId(\"wait-call\")).toHaveText(`Call ${FIRST}`);\n    await expect(places(page)).toHaveText([`1. ${SECOND}`, `2. ${THIRD}`]);\n  });\n\n  test(\"WAIT-5 \\\"Tool is back\\\" with one person waiting calls that person and empties the list\", async ({ page }) => {\n    await addName(page, FOURTH);\n\n    await page.getByTestId(\"wait-back\").click();\n\n    await expect(page.getByTestId(\"wait-call\")).toHaveText(`Call ${FOURTH}`);\n    await expect(people(page)).toHaveCount(0);\n    await expect(page.getByTestId(\"wait-back\")).toBeDisabled();\n  });\n\n  test(\"WAIT-6 \\\"Tool is back\\\" is off while nobody is waiting\", async ({ page }) => {\n    await expect(page.getByTestId(\"wait-back\")).toBeDisabled();\n  });\n\n  test(\"WAIT-6 \\\"Tool is back\\\" is off again once the last person has been called\", async ({ page }) => {\n    await addNames(page, [FIFTH, SIXTH]);\n\n    await page.getByTestId(\"wait-back\").click();\n    await expect(page.getByTestId(\"wait-back\")).toBeEnabled();\n\n    await page.getByTestId(\"wait-back\").click();\n    await expect(page.getByTestId(\"wait-back\")).toBeDisabled();\n  });\n\n  test(\"the list is kept after the page is reloaded\", async ({ page }) => {\n    await addNames(page, [FIRST, SECOND]);\n    await expect(places(page)).toHaveText([`1. ${FIRST}`, `2. ${SECOND}`]);\n\n    await page.reload();\n\n    await expect(places(page)).toHaveText([`1. ${FIRST}`, `2. ${SECOND}`]);\n  });\n});\n",
+  "tests/zz-debug.spec.ts": ""
+ },
+ "verdict": {
+  "tests": 14,
+  "wrong": [
+   "waitlist.spec.ts:159 the list is kept after the page is reloaded"
+  ],
+  "caught": [
+   "case-twice",
+   "stuck-error",
+   "old-places",
+   "six",
+   "stays-full",
+   "calls-last"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": [
+    "waitlist.spec.ts:109 WAIT-4 when someone leaves a full list, a name can be added again"
+   ]
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}

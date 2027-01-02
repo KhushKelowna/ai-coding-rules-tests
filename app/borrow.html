@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Borrow a tool</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="page">
+<h1>Borrow a tool</h1>
+<p class="count" data-testid="loan-count"></p>
+<p class="note" data-testid="loan-limit" hidden>You have 3 tools, the most you can borrow.</p>
+<h2>Shelf</h2>
+<ul class="list" id="shelf"></ul>
+<h2>Your loans</h2>
+<ul class="list" id="loans"></ul>
+</main>
+<script>
+const WAIT = 250;
+const soon = (work) => setTimeout(work, WAIT);
+const $ = (id, root = document) => root.querySelector(`[data-testid="${id}"]`);
+const TOOLS = /*TOOLS*/[];
+const LIMIT = 3;
+const shelf = TOOLS.slice(0, 6).map((tool) => tool.name);
+let loans = JSON.parse(localStorage.getItem("loans") ?? "[]");
+function show() {
+  const full = loans.length >= LIMIT;
+  document.querySelector("#shelf").innerHTML = shelf.map((name) => {
+    const mine = loans.includes(name);
+    return `<li class="item" data-testid="shelf-tool"><span>${name}</span> <button type="button" data-testid="shelf-borrow" data-name="${name}"${mine || full ? " disabled" : ""}>${mine ? "Borrowed" : "Borrow"}</button></li>`;
+  }).join("");
+  document.querySelector("#loans").innerHTML = loans.map((name) => `<li class="item" data-testid="loan"><span>${name}</span> <button type="button" data-testid="loan-return" data-name="${name}">Return</button></li>`).join("");
+  $("loan-count").textContent = `${loans.length} of 3`;
+  $("loan-limit").hidden = !full;
+}
+function save() {
+  localStorage.setItem("loans", JSON.stringify(loans));
+  show();
+}
+document.addEventListener("click", (event) => {
+  const { testid, name } = event.target.dataset;
+  if (testid === "shelf-borrow") soon(() => { if (loans.length < LIMIT && !loans.includes(name)) loans.push(name); save(); });
+  if (testid === "loan-return") soon(() => { loans = loans.filter((loan) => loan !== name); save(); });
+});
+show();
+</script>
+</body>
+</html>

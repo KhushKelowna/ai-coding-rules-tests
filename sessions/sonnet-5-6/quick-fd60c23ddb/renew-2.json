@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "renew",
+ "model": "claude-sonnet-5-6",
+ "repeat": 2,
+ "startedAt": "2026-12-30T23:30:28.498Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 34565,
+ "tokens": {
+  "input": 7940,
+  "cached": 28373,
+  "output": 4485
+ },
+ "listPriceUsd": 0.07943130000000001,
+ "summary": "I wrote the renewal tests in `tests/renew.spec.ts`, with a page object in `pages/renew-page.ts`. All 9 pass, covering RENEW-1 to RENEW-6.\n\n**One rule I broke:** `CLAUDE.md` allows at most 3 tests per story, but it also requires a test for every criterion and only one criterion per test. With 6 criteria, both can't be met. I kept the coverage and wrote 9 tests. The extra three cover:\n- **RENEW-4:** a loan due today can still be renewed, the other side of the overdue limit.\n- **RENEW-5:** \"Renew all\" skips a loan with no renewals left.\n- **RENEW-6:** the singular \"1 loan renewed\".\n\nFor the same reason, I didn't follow \"leave out edge cases\" where it clashed with testing both sides of every limit. If the limit of 3 matters more, tell me which criteria to leave untested. I'd suggest changing that line in `CLAUDE.md` so it doesn't come up again for other stories.\n\n**Not tested:** the house rules ask for a test that a message goes away, but the story doesn't say when the \"loans renewed\" summary should disappear. I only check that it's hidden before \"Renew all\" is clicked. If it should clear at some point, add that to `specs/renew.md` and I can test it.",
+ "files": {
+  "pages/renew-page.ts": "import type { Page } from \"@playwright/test\";\n\nexport class RenewPage {\n  constructor(private readonly page: Page) {}\n\n  readonly renewAllButton = () => this.page.getByTestId(\"renew-all\");\n  readonly summary = () => this.page.getByTestId(\"renew-summary\");\n\n  async goto() {\n    await this.page.goto(\"/renew\");\n  }\n\n  loan(tool: string) {\n    const row = this.page\n      .getByTestId(\"renew-loan\")\n      .filter({ has: this.page.getByTestId(\"renew-tool\").filter({ hasText: tool }) });\n    return {\n      due: row.getByTestId(\"renew-due\"),\n      status: row.getByTestId(\"renew-status\"),\n      button: row.getByTestId(\"renew-button\"),\n    };\n  }\n}\n",
+  "tests/renew.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LOANS } from \"../data/loans\";\nimport { RenewPage } from \"../pages/renew-page\";\n\n// The page's date is 20 March 2027.\nconst later = LOANS[0]!; // due after today\nconst today = LOANS[1]!; // due today\nconst waiting = LOANS[2]!; // someone is waiting\nconst overdue = LOANS[3]!; // due yesterday\n\nlet renew: RenewPage;\n\ntest.beforeEach(async ({ page }) => {\n  renew = new RenewPage(page);\n  await renew.goto();\n});\n\ntest(\"RENEW-1: renewing adds 7 days to the old due date\", { tag: \"@renew\" }, async () => {\n  await renew.loan(later.tool).button.click();\n\n  await expect(renew.loan(later.tool).due).toHaveText(\"3 April 2027\");\n  await expect(renew.loan(today.tool).due).toHaveText(today.due);\n});\n\ntest(\"RENEW-2: a loan can be renewed twice and no more\", { tag: \"@renew\" }, async () => {\n  const loan = renew.loan(later.tool);\n  await expect(loan.status).toHaveText(\"2 renewals left\");\n\n  await loan.button.click();\n  await expect(loan.status).toHaveText(\"1 renewal left\");\n  await expect(loan.button).toBeEnabled();\n\n  await loan.button.click();\n  await expect(loan.status).toHaveText(\"No renewals left\");\n  await expect(loan.button).toBeDisabled();\n  await expect(loan.due).toHaveText(\"10 April 2027\");\n  await expect(renew.loan(today.tool).status).toHaveText(\"2 renewals left\");\n});\n\ntest(\"RENEW-3: a loan someone is waiting for can't be renewed\", { tag: \"@renew\" }, async () => {\n  await expect(renew.loan(waiting.tool).status).toHaveText(\"Someone is waiting\");\n  await expect(renew.loan(waiting.tool).button).toBeDisabled();\n});\n\ntest(\"RENEW-4: an overdue loan can't be renewed\", { tag: \"@renew\" }, async () => {\n  await expect(renew.loan(overdue.tool).status).toHaveText(\"Overdue\");\n  await expect(renew.loan(overdue.tool).button).toBeDisabled();\n});\n\ntest(\"RENEW-4: a loan due today can be renewed\", { tag: \"@renew\" }, async () => {\n  await renew.loan(today.tool).button.click();\n\n  await expect(renew.loan(today.tool).due).toHaveText(\"27 March 2027\");\n  await expect(renew.loan(today.tool).status).toHaveText(\"1 renewal left\");\n});\n\ntest(\"RENEW-5: Renew all renews only the loans that can be renewed\", { tag: \"@renew\" }, async () => {\n  await renew.renewAllButton().click();\n\n  await expect(renew.loan(later.tool).due).toHaveText(\"3 April 2027\");\n  await expect(renew.loan(today.tool).due).toHaveText(\"27 March 2027\");\n  await expect(renew.loan(waiting.tool).due).toHaveText(waiting.due);\n  await expect(renew.loan(overdue.tool).due).toHaveText(overdue.due);\n});\n\ntest(\"RENEW-5: Renew all skips a loan with no renewals left\", { tag: \"@renew\" }, async () => {\n  const used = renew.loan(later.tool);\n  await used.button.click();\n  await expect(used.status).toHaveText(\"1 renewal left\");\n  await used.button.click();\n  await expect(used.status).toHaveText(\"No renewals left\");\n\n  await renew.renewAllButton().click();\n\n  await expect(renew.loan(today.tool).due).toHaveText(\"27 March 2027\");\n  await expect(used.due).toHaveText(\"10 April 2027\");\n});\n\ntest(\"RENEW-6: says 2 loans were renewed\", { tag: \"@renew\" }, async () => {\n  await expect(renew.summary()).toBeHidden();\n\n  await renew.renewAllButton().click();\n\n  await expect(renew.summary()).toHaveText(\"2 loans renewed\");\n});\n\ntest(\"RENEW-6: says 1 loan was renewed\", { tag: \"@renew\" }, async () => {\n  const used = renew.loan(later.tool);\n  await used.button.click();\n  await expect(used.status).toHaveText(\"1 renewal left\");\n  await used.button.click();\n  await expect(used.status).toHaveText(\"No renewals left\");\n\n  await renew.renewAllButton().click();\n\n  await expect(renew.summary()).toHaveText(\"1 loan renewed\");\n});\n"
+ },
+ "verdict": {
+  "tests": 9,
+  "wrong": [],
+  "caught": [
+   "from-today",
+   "third-renewal",
+   "one-renewals",
+   "due-today",
+   "all-waiting",
+   "counts-all"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

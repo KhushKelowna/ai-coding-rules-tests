@@ -1,0 +1,52 @@
+{
+ "rules": "clear",
+ "rulesHash": "120e912d07",
+ "story": "borrow",
+ "model": "claude-haiku-5-5",
+ "repeat": 6,
+ "startedAt": "2026-12-31T04:53:35.729Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 12,
+ "testRuns": 1,
+ "durationMs": 53211,
+ "tokens": {
+  "input": 14598,
+  "cached": 65214,
+  "output": 11019
+ },
+ "listPriceUsd": 0.00908004,
+ "summary": "The borrow tests are in `tests/borrow.spec.ts` and ready for review. All 11 pass against the running site.\n\nEvery criterion has at least one test: BORROW-1 (1 test), BORROW-2 (2), BORROW-3 (3), BORROW-4 (3), BORROW-5 (2). Each title starts with its criterion id and carries the `@borrow` tag.\n\nThe locators are in `pages/borrow-page.ts`, and the test file uses only page object methods. Tool names come from `data/tools.ts`, and the tests wait for the counter to update before checking that the limit message is gone or that a reload kept the state. The tests cover both sides of the limit (the second and third borrows are allowed, the fourth is not) and the combined case where returning a tool at the limit frees a slot.\n\nAssumptions to check in review:\n- \"Can't be used\" is checked with Playwright's `toBeDisabled()`, which only recognises the native `disabled` attribute. If the site uses `aria-disabled`, those assertions will need changing.\n- The exact strings \"Borrowed\", \"Borrow\", \"1 of 3\" and the limit message are taken from the spec.\n- The spec doesn't say what the counter shows before any loan, so no test checks it.",
+ "files": {
+  "pages/borrow-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\n/** The /borrow page: the front shelf, \"Your loans\", and the limit. */\nexport class BorrowPage {\n  constructor(private readonly page: Page) {}\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/borrow\");\n  }\n\n  async reload(): Promise<void> {\n    await this.page.reload();\n  }\n\n  /** The shelf entry for one tool, found by its name. */\n  shelfTool(name: string): Locator {\n    return this.page.getByTestId(\"shelf-tool\").filter({ hasText: name });\n  }\n\n  shelfBorrow(name: string): Locator {\n    return this.shelfTool(name).getByTestId(\"shelf-borrow\");\n  }\n\n  /** Every entry in \"Your loans\". */\n  loans(): Locator {\n    return this.page.getByTestId(\"loan\");\n  }\n\n  /** The entry in \"Your loans\" for one tool, found by its name. */\n  loan(name: string): Locator {\n    return this.loans().filter({ hasText: name });\n  }\n\n  loanReturn(name: string): Locator {\n    return this.loan(name).getByTestId(\"loan-return\");\n  }\n\n  loanCount(): Locator {\n    return this.page.getByTestId(\"loan-count\");\n  }\n\n  loanLimit(): Locator {\n    return this.page.getByTestId(\"loan-limit\");\n  }\n\n  async borrow(name: string): Promise<void> {\n    await this.shelfBorrow(name).click();\n  }\n\n  async returnTool(name: string): Promise<void> {\n    await this.loanReturn(name).click();\n  }\n}\n",
+  "tests/borrow.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { BorrowPage } from \"../pages/borrow-page\";\nimport { TOOLS } from \"../data/tools\";\n\n// The front shelf is the first six tools in the catalogue.\nconst drill = TOOLS[0].name;\nconst sander = TOOLS[1].name;\nconst jigsaw = TOOLS[2].name;\nconst hammer = TOOLS[3].name;\nconst saw = TOOLS[4].name;\nconst socket = TOOLS[5].name;\n\nconst LIMIT_MESSAGE = \"You have 3 tools, the most you can borrow.\";\n\nlet borrow: BorrowPage;\n\ntest.beforeEach(async ({ page }) => {\n  borrow = new BorrowPage(page);\n  await borrow.goto();\n});\n\ntest(\"BORROW-1: borrowing a tool adds it to Your loans and its button says Borrowed\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n\n  await expect(borrow.loan(drill)).toBeVisible();\n  await expect(borrow.shelfBorrow(drill)).toHaveText(\"Borrowed\");\n  await expect(borrow.shelfBorrow(drill)).toBeDisabled();\n  // The other tools are unchanged.\n  await expect(borrow.shelfBorrow(sander)).toHaveText(\"Borrow\");\n  await expect(borrow.shelfBorrow(sander)).toBeEnabled();\n  await expect(borrow.loans()).toHaveCount(1);\n});\n\ntest(\"BORROW-2: a second loan leaves the third borrow button on and no limit message\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n\n  await expect(borrow.loan(sander)).toBeVisible();\n  // Wait for the second loan to show before checking the message is absent.\n  await expect(borrow.loans()).toHaveCount(2);\n  await expect(borrow.shelfBorrow(jigsaw)).toBeEnabled();\n  await expect(borrow.loanLimit()).not.toBeVisible();\n});\n\ntest(\"BORROW-2: with 3 loans every Borrow button is off and the limit message shows\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n  await borrow.borrow(jigsaw);\n\n  await expect(borrow.loans()).toHaveCount(3);\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n  await expect(borrow.shelfBorrow(hammer)).toBeDisabled();\n  await expect(borrow.shelfBorrow(saw)).toBeDisabled();\n  await expect(borrow.shelfBorrow(socket)).toBeDisabled();\n  // The tools already borrowed keep their Borrowed button, also off.\n  await expect(borrow.shelfBorrow(jigsaw)).toHaveText(\"Borrowed\");\n  await expect(borrow.shelfBorrow(jigsaw)).toBeDisabled();\n});\n\ntest(\"BORROW-3: returning a tool removes it from Your loans and its button says Borrow again\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n  await borrow.borrow(jigsaw);\n  await expect(borrow.loans()).toHaveCount(3);\n\n  await borrow.returnTool(drill);\n\n  // Wait for the return to show before checking the rest.\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n  await expect(borrow.loan(drill)).toHaveCount(0);\n  await expect(borrow.shelfBorrow(drill)).toHaveText(\"Borrow\");\n  await expect(borrow.shelfBorrow(drill)).toBeEnabled();\n  // Other loans stay.\n  await expect(borrow.loan(sander)).toBeVisible();\n  await expect(borrow.loan(jigsaw)).toBeVisible();\n});\n\ntest(\"BORROW-3: with fewer than 3 tools the limit message goes and other buttons work\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n  await borrow.borrow(jigsaw);\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n\n  await borrow.returnTool(sander);\n\n  // Wait for the return to show before checking the message has gone.\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n  await expect(borrow.loanLimit()).not.toBeVisible();\n  await expect(borrow.shelfBorrow(hammer)).toBeEnabled();\n  await expect(borrow.shelfBorrow(saw)).toBeEnabled();\n  await expect(borrow.shelfBorrow(socket)).toBeEnabled();\n});\n\ntest(\"BORROW-3: a tool returned at the limit frees a slot for another borrow\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n  await borrow.borrow(jigsaw);\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n\n  await borrow.returnTool(drill);\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n\n  await borrow.borrow(hammer);\n\n  await expect(borrow.loan(hammer)).toBeVisible();\n  await expect(borrow.loanCount()).toHaveText(\"3 of 3\");\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n  await expect(borrow.shelfBorrow(socket)).toBeDisabled();\n});\n\ntest(\"BORROW-4: counter says 1 of 3 after one loan\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n\n  await expect(borrow.loanCount()).toHaveText(\"1 of 3\");\n});\n\ntest(\"BORROW-4: counter says 2 of 3 after two loans\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n\n  await expect(borrow.loanCount()).toHaveText(\"2 of 3\");\n});\n\ntest(\"BORROW-4: counter says 3 of 3 at the limit\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n  await borrow.borrow(jigsaw);\n\n  await expect(borrow.loanCount()).toHaveText(\"3 of 3\");\n});\n\ntest(\"BORROW-5: a loan is still there after the page is reloaded\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  // Wait for the save to show before reloading.\n  await expect(borrow.loanCount()).toHaveText(\"1 of 3\");\n\n  await borrow.reload();\n\n  await expect(borrow.loan(drill)).toBeVisible();\n  await expect(borrow.loans()).toHaveCount(1);\n  await expect(borrow.shelfBorrow(drill)).toHaveText(\"Borrowed\");\n  await expect(borrow.shelfBorrow(drill)).toBeDisabled();\n  await expect(borrow.loanCount()).toHaveText(\"1 of 3\");\n});\n\ntest(\"BORROW-5: the limit is still there after the page is reloaded\", { tag: \"@borrow\" }, async () => {\n  await borrow.borrow(drill);\n  await borrow.borrow(sander);\n  await borrow.borrow(jigsaw);\n  // Wait for the third save to show before reloading.\n  await expect(borrow.loanCount()).toHaveText(\"3 of 3\");\n\n  await borrow.reload();\n\n  await expect(borrow.loans()).toHaveCount(3);\n  await expect(borrow.loanLimit()).toHaveText(LIMIT_MESSAGE);\n  await expect(borrow.shelfBorrow(hammer)).toBeDisabled();\n  await expect(borrow.shelfBorrow(saw)).toBeDisabled();\n  await expect(borrow.shelfBorrow(socket)).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 11,
+  "wrong": [],
+  "caught": [
+   "four",
+   "return-last",
+   "count-up",
+   "reload-limit"
+  ],
+  "missed": [
+   "stuck-message",
+   "forgets"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

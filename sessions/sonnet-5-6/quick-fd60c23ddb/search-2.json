@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "search",
+ "model": "claude-sonnet-5-6",
+ "repeat": 2,
+ "startedAt": "2026-12-30T22:52:50.924Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 32218,
+ "tokens": {
+  "input": 7508,
+  "cached": 28262,
+  "output": 4200
+ },
+ "listPriceUsd": 0.0748422,
+ "summary": "I wrote the search tests in `tests/search.spec.ts`, with the page object in `pages/search-page.ts`. All 6 passed in 5.2s on a single run, and they're ready for review.\n\n**One rule I didn't follow:** `CLAUDE.md` says to write at most 3 tests per story. It also says each title starts with the one criterion it tests, and every criterion needs a test. With six criteria in this story, both can't be met. I kept full coverage, with one test per criterion.\n\nIf the limit of 3 matters more, three criteria would lose their own tests, or the title rule would have to allow several IDs per test. You may want to reword one of those rules before the next story.\n\n**Edge cases:** \"Keep it quick\" says to skip unlikely ones, so I stuck to what the criteria spell out:\n- **Text matching:** matches in the middle and at the end of a name, different letter case, and surrounding spaces.\n- **Combined filters:** the search word matches both a Power tool and a Hand tool, so the test fails if either the text or the category is ignored.\n- **Count and empty message:** counts of 12, 2, 1 and 0, and \"No tools found\" both appearing and going away.",
+ "files": {
+  "pages/search-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class SearchPage {\n  readonly text: Locator;\n  readonly category: Locator;\n  readonly clearButton: Locator;\n  readonly count: Locator;\n  readonly results: Locator;\n  readonly empty: Locator;\n\n  constructor(private readonly page: Page) {\n    this.text = page.getByTestId(\"search-text\");\n    this.category = page.getByTestId(\"search-category\");\n    this.clearButton = page.getByTestId(\"search-clear\");\n    this.count = page.getByTestId(\"search-count\");\n    this.results = page.getByTestId(\"search-result\");\n    this.empty = page.getByTestId(\"search-empty\");\n  }\n\n  async goto() {\n    await this.page.goto(\"/search\");\n  }\n\n  async search(text: string) {\n    await this.text.fill(text);\n  }\n\n  async chooseCategory(category: string) {\n    await this.category.selectOption(category);\n  }\n\n  async clear() {\n    await this.clearButton.click();\n  }\n}\n",
+  "tests/search.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { TOOLS } from \"../data/tools\";\nimport { SearchPage } from \"../pages/search-page\";\n\nconst ALL_NAMES = TOOLS.map((tool) => tool.name);\nconst HAND_NAMES = TOOLS.filter((tool) => tool.category === \"Hand\").map((tool) => tool.name);\n\nconst JIGSAW = TOOLS[2]!.name;\nconst HAND_SAW = TOOLS[4]!.name;\n/** In both \"Jigsaw\" (Power) and \"Hand Saw\" (Hand). */\nconst SAW = HAND_SAW.split(\" \")[1]!;\n\nlet search: SearchPage;\n\ntest.beforeEach(async ({ page }) => {\n  search = new SearchPage(page);\n  await search.goto();\n});\n\ntest(\"SEARCH-1: lists all tools in catalogue order at first\", { tag: \"@search\" }, async () => {\n  await expect(search.results).toHaveText(ALL_NAMES);\n});\n\ntest(\"SEARCH-2: matches text anywhere in the name, ignoring case and outer spaces\", { tag: \"@search\" }, async () => {\n  // Middle of a name.\n  await search.search(JIGSAW.slice(1, -1));\n  await expect(search.results).toHaveText([JIGSAW]);\n\n  // End of one name and a whole word of another, in the other case.\n  await search.search(SAW.toUpperCase());\n  await expect(search.results).toHaveText([JIGSAW, HAND_SAW]);\n\n  // Start of a name, with spaces around it.\n  await search.search(`  ${HAND_SAW.slice(0, -1).toLowerCase()}  `);\n  await expect(search.results).toHaveText([HAND_SAW]);\n});\n\ntest(\"SEARCH-3: a tool has to match both the text and the category\", { tag: \"@search\" }, async () => {\n  await search.chooseCategory(\"Hand\");\n  await expect(search.results).toHaveText(HAND_NAMES);\n\n  // The text alone would also list Jigsaw; the category alone would list every hand tool.\n  await search.search(SAW);\n  await expect(search.results).toHaveText([HAND_SAW]);\n});\n\ntest('SEARCH-4: says \"1 tool\" for one and \"tools\" for any other number', { tag: \"@search\" }, async () => {\n  await expect(search.count).toHaveText(`${TOOLS.length} tools`);\n\n  await search.search(JIGSAW);\n  await expect(search.count).toHaveText(\"1 tool\");\n\n  await search.search(SAW);\n  await expect(search.count).toHaveText(\"2 tools\");\n\n  await search.search(`${JIGSAW}${HAND_SAW}`);\n  await expect(search.count).toHaveText(\"0 tools\");\n});\n\ntest('SEARCH-5: shows \"No tools found\" only while nothing matches', { tag: \"@search\" }, async () => {\n  await expect(search.results).toHaveText(ALL_NAMES);\n  await expect(search.empty).toBeHidden();\n\n  await search.search(`${JIGSAW}${HAND_SAW}`);\n  await expect(search.empty).toHaveText(\"No tools found\");\n  await expect(search.results).toHaveCount(0);\n\n  await search.search(JIGSAW);\n  await expect(search.results).toHaveText([JIGSAW]);\n  await expect(search.empty).toBeHidden();\n});\n\ntest('SEARCH-6: \"Clear\" resets the text, the category and the list', { tag: \"@search\" }, async () => {\n  await search.chooseCategory(\"Hand\");\n  await search.search(SAW);\n  await expect(search.results).toHaveText([HAND_SAW]);\n\n  await search.clear();\n  await expect(search.results).toHaveText(ALL_NAMES);\n  await expect(search.text).toHaveValue(\"\");\n  await expect(search.category).toHaveValue(\"All\");\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "stuck-empty",
+   "clear-category"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

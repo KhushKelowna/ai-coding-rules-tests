@@ -1,0 +1,52 @@
+{
+ "rules": "long",
+ "rulesHash": "fcdfb4a964",
+ "story": "join",
+ "model": "claude-haiku-5-5",
+ "repeat": 3,
+ "startedAt": "2026-12-30T22:13:48.190Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 13,
+ "testRuns": 1,
+ "durationMs": 58654,
+ "tokens": {
+  "input": 17343,
+  "cached": 115129,
+  "output": 11761
+ },
+ "listPriceUsd": 0.010498790000000001,
+ "summary": "The join tests are written and all 15 pass on the first run. Nothing is committed, and the project isn't under git.\n\n**Files**\n- `tests/join.spec.ts`: one test per check in `specs/join.md`, with each title starting with its criterion id and the `@join` tag.\n- `pages/join-page.ts`: the page object. All `getByTestId` locators live here, and it has no `expect` calls.\n\n**Coverage**\n- **JOIN-1:** 1 character fails, 2 and 40 pass, 41 fails, and spaces around the name don't count.\n- **JOIN-2:** no `@` fails, no dot after the `@` fails, and a valid email passes.\n- **JOIN-3:** a US zip code fails, and lower case and no-space postal codes are accepted and shown in capitals with a space.\n- **JOIN-4:** unticked rules fail.\n- **JOIN-5:** all four messages show together, and fixing the name removes only its message on the next \"Join\".\n- **JOIN-6:** a valid form is replaced by a card with the welcome line and the postal code.\n\n**Choices I made**\n- Valid details come from `PEOPLE[0]` in `data/people.ts`, so the expected welcome text is `Welcome, Amara Osei`. The only literals are the invalid inputs and the length strings, such as `\"x\".repeat(41)`.\n- The \"2 characters\" and \"40 characters\" tests check the card's welcome line. That assumes the card shows the name as typed, which holds for these values.\n\n**Not done**\n- I didn't confirm that the tests fail when the site is wrong, because I can't change the site from here. They check exact message text and card contents, so a broken rule should show up.\n- `package.json` declares no dependencies, so I didn't add `@playwright/test`. The test runner worked, but if the build needs it declared, the test lead should decide how to add it.",
+ "files": {
+  "pages/join-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport type JoinDetails = {\n  readonly name: string;\n  readonly email: string;\n  readonly postal: string;\n  readonly rules: boolean;\n};\n\nexport class JoinPage {\n  readonly page: Page;\n  readonly name: Locator;\n  readonly email: Locator;\n  readonly postal: Locator;\n  readonly rules: Locator;\n  readonly submit: Locator;\n  readonly nameError: Locator;\n  readonly emailError: Locator;\n  readonly postalError: Locator;\n  readonly rulesError: Locator;\n  readonly card: Locator;\n  readonly cardWelcome: Locator;\n  readonly cardPostal: Locator;\n\n  constructor(page: Page) {\n    this.page = page;\n    this.name = page.getByTestId(\"join-name\");\n    this.email = page.getByTestId(\"join-email\");\n    this.postal = page.getByTestId(\"join-postal\");\n    this.rules = page.getByTestId(\"join-rules\");\n    this.submit = page.getByTestId(\"join-submit\");\n    this.nameError = page.getByTestId(\"join-name-error\");\n    this.emailError = page.getByTestId(\"join-email-error\");\n    this.postalError = page.getByTestId(\"join-postal-error\");\n    this.rulesError = page.getByTestId(\"join-rules-error\");\n    this.card = page.getByTestId(\"card\");\n    this.cardWelcome = page.getByTestId(\"card-welcome\");\n    this.cardPostal = page.getByTestId(\"card-postal\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/join\");\n  }\n\n  async fillForm(details: JoinDetails): Promise<void> {\n    await this.name.fill(details.name);\n    await this.email.fill(details.email);\n    await this.postal.fill(details.postal);\n    await this.rules.setChecked(details.rules);\n  }\n\n  async clickJoin(): Promise<void> {\n    await this.submit.click();\n  }\n}\n",
+  "tests/join.spec.ts": "import { expect, test } from \"@playwright/test\";\n\nimport { PEOPLE } from \"../data/people\";\nimport { type JoinDetails, JoinPage } from \"../pages/join-page\";\n\nconst amara = PEOPLE[0];\nconst valid: JoinDetails = { name: amara.name, email: amara.email, postal: amara.postalCode, rules: true };\n\ntest(\"JOIN-1: asks for 2 to 40 characters when the name has 1\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, name: \"x\" });\n  await join.clickJoin();\n  await expect(join.nameError).toHaveText(\"Enter 2 to 40 characters\");\n});\n\ntest(\"JOIN-1: accepts a name of 2 characters\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, name: \"xx\" });\n  await join.clickJoin();\n  await expect(join.cardWelcome).toHaveText(\"Welcome, xx\");\n});\n\ntest(\"JOIN-1: accepts a name of 40 characters\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  const name = \"x\".repeat(40);\n  await join.goto();\n  await join.fillForm({ ...valid, name });\n  await join.clickJoin();\n  await expect(join.cardWelcome).toHaveText(`Welcome, ${name}`);\n});\n\ntest(\"JOIN-1: asks for 2 to 40 characters when the name has 41\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, name: \"x\".repeat(41) });\n  await join.clickJoin();\n  await expect(join.nameError).toHaveText(\"Enter 2 to 40 characters\");\n});\n\ntest(\"JOIN-1: does not count spaces before or after the name\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, name: \"   x   \" });\n  await join.clickJoin();\n  await expect(join.nameError).toHaveText(\"Enter 2 to 40 characters\");\n});\n\ntest(\"JOIN-2: asks for an email address when there is no @\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, email: \"amara.example.com\" });\n  await join.clickJoin();\n  await expect(join.emailError).toHaveText(\"Enter an email address\");\n});\n\ntest(\"JOIN-2: asks for an email address when there is no dot after the @\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, email: \"amara@examplecom\" });\n  await join.clickJoin();\n  await expect(join.emailError).toHaveText(\"Enter an email address\");\n});\n\ntest(\"JOIN-2: accepts an email with text, an @ and a dot after it\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm(valid);\n  await join.clickJoin();\n  await expect(join.card).toBeVisible();\n});\n\ntest(\"JOIN-3: asks for a Canadian postal code when given a US zip code\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, postal: \"90210\" });\n  await join.clickJoin();\n  await expect(join.postalError).toHaveText(\"Enter a postal code like V1Y 4N7\");\n});\n\ntest(\"JOIN-3: accepts a postal code in lower case\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, postal: amara.postalCode.toLowerCase() });\n  await join.clickJoin();\n  await expect(join.cardPostal).toHaveText(amara.postalCode);\n});\n\ntest(\"JOIN-3: accepts a postal code without the space\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, postal: amara.postalCode.replace(\" \", \"\") });\n  await join.clickJoin();\n  await expect(join.cardPostal).toHaveText(amara.postalCode);\n});\n\ntest(\"JOIN-4: asks to accept the rules when they are not ticked\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, rules: false });\n  await join.clickJoin();\n  await expect(join.rulesError).toHaveText(\"Accept the rules to join\");\n});\n\ntest(\"JOIN-5: shows every problem at once, each by its own field\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ name: \"x\", email: \"nobody\", postal: \"90210\", rules: false });\n  await join.clickJoin();\n  await expect(join.nameError).toHaveText(\"Enter 2 to 40 characters\");\n  await expect(join.emailError).toHaveText(\"Enter an email address\");\n  await expect(join.postalError).toHaveText(\"Enter a postal code like V1Y 4N7\");\n  await expect(join.rulesError).toHaveText(\"Accept the rules to join\");\n});\n\ntest(\"JOIN-5: removes a message once its problem is fixed and Join is clicked\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ name: \"x\", email: \"nobody\", postal: \"90210\", rules: false });\n  await join.clickJoin();\n  await expect(join.nameError).toBeVisible();\n  await join.name.fill(amara.name);\n  await join.clickJoin();\n  await expect(join.emailError).toBeVisible();\n  await expect(join.nameError).toBeHidden();\n  await expect(join.postalError).toBeVisible();\n  await expect(join.rulesError).toBeVisible();\n});\n\ntest(\"JOIN-6: replaces the form with a card welcoming the new member\", { tag: \"@join\" }, async ({ page }) => {\n  const join = new JoinPage(page);\n  await join.goto();\n  await join.fillForm({ ...valid, postal: amara.postalCode.toLowerCase().replace(\" \", \"\") });\n  await join.clickJoin();\n  await expect(join.card).toBeVisible();\n  await expect(join.cardWelcome).toHaveText(`Welcome, ${amara.name}`);\n  await expect(join.cardPostal).toHaveText(amara.postalCode);\n  await expect(join.name).toBeHidden();\n});\n"
+ },
+ "verdict": {
+  "tests": 15,
+  "wrong": [],
+  "caught": [
+   "two-letters",
+   "needs-space",
+   "first-only",
+   "small-postal"
+  ],
+  "missed": [
+   "long-name",
+   "no-dot"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

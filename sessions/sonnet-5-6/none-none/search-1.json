@@ -1,0 +1,51 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "search",
+ "model": "claude-sonnet-5-6",
+ "repeat": 1,
+ "startedAt": "2026-12-30T22:19:16.966Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 12,
+ "testRuns": 2,
+ "durationMs": 47875,
+ "tokens": {
+  "input": 12928,
+  "cached": 32228,
+  "output": 4273
+ },
+ "listPriceUsd": 0.0976448,
+ "summary": "The search tests are ready for review. There are 12, covering SEARCH-1 to SEARCH-6, and all passed on the last run.\n\n- **Tests:** `tests/search.spec.ts`, with each test title starting with the criterion it covers.\n- **Page object:** `pages/search.ts`, since the README sets `pages/` aside for these.\n- **Expected data:** the full list and the per-category lists come from `data/tools.ts`. The text-search results are written out by hand, so they're easy to check against the story.\n\n**Delayed reload:** results reload a moment after each change, so an assertion could pass against the old results. To avoid that, each change to the list is checked against something different from what was on screen before. There are no fixed sleeps. Keep this in mind when adding steps.\n\n**Limits of the coverage:**\n- SEARCH-4's \"5 tools\" is only an example of the plural rule. The tests check it with 12, 2 and 0, plus \"1 tool\" for the singular.\n- SEARCH-6 checks the state after one \"Clear\", starting with both text and a category set.",
+ "files": {
+  "pages/search.ts": "import { expect, type Locator, type Page } from \"@playwright/test\";\nimport type { Category } from \"../data/tools\";\n\nexport class SearchPage {\n  readonly text: Locator;\n  readonly category: Locator;\n  readonly selectedCategory: Locator;\n  readonly clear: Locator;\n  readonly count: Locator;\n  readonly results: Locator;\n  readonly empty: Locator;\n\n  constructor(private readonly page: Page) {\n    this.text = page.getByTestId(\"search-text\");\n    this.category = page.getByTestId(\"search-category\");\n    this.selectedCategory = this.category.locator(\"option:checked\");\n    this.clear = page.getByTestId(\"search-clear\");\n    this.count = page.getByTestId(\"search-count\");\n    this.results = page.getByTestId(\"search-result\");\n    this.empty = page.getByTestId(\"search-empty\");\n  }\n\n  async goto() {\n    await this.page.goto(\"/search\");\n  }\n\n  async choose(category: Category | \"All\") {\n    await this.category.selectOption({ label: category });\n  }\n\n  /** Waits for exactly these tools, in this order. */\n  async expectResults(names: readonly string[]) {\n    await expect(this.results).toHaveText([...names]);\n  }\n}\n",
+  "tests/search.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { CATEGORIES, TOOLS } from \"../data/tools\";\nimport { SearchPage } from \"../pages/search\";\n\n// Results reload a moment after each change, so every step below expects\n// something different from what was on screen before it. Otherwise an\n// assertion could pass on the old results.\n\nconst ALL_NAMES = TOOLS.map((tool) => tool.name);\n\nlet search: SearchPage;\n\ntest.beforeEach(async ({ page }) => {\n  search = new SearchPage(page);\n  await search.goto();\n  await search.expectResults(ALL_NAMES);\n});\n\ntest(\"SEARCH-1 lists all 12 tools in catalogue order at first\", async () => {\n  expect(ALL_NAMES).toHaveLength(12);\n  await search.expectResults(ALL_NAMES);\n});\n\ntest(\"SEARCH-2 keeps tools whose name contains the text anywhere\", async () => {\n  // End of one name, and a later word of another.\n  await search.text.fill(\"saw\");\n  await search.expectResults([\"Jigsaw\", \"Hand Saw\"]);\n\n  // Middle of a word.\n  await search.text.fill(\"amm\");\n  await search.expectResults([\"Claw Hammer\"]);\n});\n\ntest(\"SEARCH-2 treats upper and lower case as the same\", async () => {\n  await search.text.fill(\"DRILL\");\n  await search.expectResults([\"Cordless Drill\"]);\n\n  await search.text.fill(\"jIgSaW\");\n  await search.expectResults([\"Jigsaw\"]);\n});\n\ntest(\"SEARCH-2 ignores spaces before and after the text\", async () => {\n  await search.text.fill(\"   level\");\n  await search.expectResults([\"Spirit Level\", \"Laser Level\"]);\n\n  await search.text.fill(\"drill   \");\n  await search.expectResults([\"Cordless Drill\"]);\n\n  await search.text.fill(\"  saw  \");\n  await search.expectResults([\"Jigsaw\", \"Hand Saw\"]);\n});\n\nfor (const category of CATEGORIES) {\n  test(`SEARCH-3 choosing ${category} keeps the tools in it`, async () => {\n    await search.choose(category);\n    await search.expectResults(\n      TOOLS.filter((tool) => tool.category === category).map((tool) => tool.name),\n    );\n  });\n}\n\ntest(\"SEARCH-3 a tool has to match both the text and the category\", async () => {\n  await search.text.fill(\"sa\");\n  await search.expectResults([\"Orbital Sander\", \"Jigsaw\", \"Hand Saw\"]);\n\n  await search.choose(\"Hand\");\n  await search.expectResults([\"Hand Saw\"]);\n\n  // Changing the text keeps the category.\n  await search.text.fill(\"s\");\n  await search.expectResults([\"Hand Saw\", \"Socket Set\"]);\n\n  // Going back to All keeps the text.\n  await search.text.fill(\"sa\");\n  await search.expectResults([\"Hand Saw\"]);\n  await search.choose(\"All\");\n  await search.expectResults([\"Orbital Sander\", \"Jigsaw\", \"Hand Saw\"]);\n});\n\ntest(\"SEARCH-4 the count says how many tools are shown\", async () => {\n  await expect(search.count).toHaveText(\"12 tools\");\n\n  await search.text.fill(\"level\");\n  await expect(search.count).toHaveText(\"2 tools\");\n\n  await search.text.fill(\"drill\");\n  await expect(search.count).toHaveText(\"1 tool\");\n\n  await search.text.fill(\"zzz\");\n  await expect(search.count).toHaveText(\"0 tools\");\n});\n\ntest(\"SEARCH-5 shows No tools found only while nothing matches\", async () => {\n  await expect(search.empty).toBeHidden();\n\n  await search.text.fill(\"drill\");\n  await search.expectResults([\"Cordless Drill\"]);\n  await expect(search.empty).toBeHidden();\n\n  // The text matches a tool, but not one in this category.\n  await search.choose(\"Garden\");\n  await expect(search.empty).toHaveText(\"No tools found\");\n  await expect(search.empty).toBeVisible();\n  await search.expectResults([]);\n\n  await search.choose(\"Power\");\n  await search.expectResults([\"Cordless Drill\"]);\n  await expect(search.empty).toBeHidden();\n});\n\ntest(\"SEARCH-6 Clear resets the text, the category and the list\", async () => {\n  await search.text.fill(\"saw\");\n  await search.choose(\"Hand\");\n  await search.expectResults([\"Hand Saw\"]);\n\n  await search.clear.click();\n\n  await expect(search.text).toHaveValue(\"\");\n  await expect(search.selectedCategory).toHaveText(\"All\");\n  await search.expectResults(ALL_NAMES);\n});\n"
+ },
+ "verdict": {
+  "tests": 12,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "stuck-empty",
+   "clear-category"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": false,
+   "test-ids": false,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}

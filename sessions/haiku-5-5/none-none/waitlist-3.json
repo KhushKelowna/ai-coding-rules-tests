@@ -1,0 +1,52 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "waitlist",
+ "model": "claude-haiku-5-5",
+ "repeat": 3,
+ "startedAt": "2026-12-30T22:07:38.235Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 18,
+ "testRuns": 3,
+ "durationMs": 106487,
+ "tokens": {
+  "input": 18650,
+  "cached": 165565,
+  "output": 8264
+ },
+ "listPriceUsd": 0.009515250000000001,
+ "summary": "The tests are in `tests/waitlist.spec.ts`: 9 tests covering WAIT-1 to WAIT-6 plus a reload check. Eight pass. The reload test fails, and I think that's a real bug in the page, not in the test.\n\n**Failing: \"the list is still there after a reload\"**\n- I add two names, wait for them to show, then reload repeatedly for up to 10 seconds.\n- The list is empty every time (0 people, expected 2).\n- The spec says the list is saved a moment after each change, so I expect the page to show the names after a reload. I left the test as written.\n- I did not look at the site's source, so I can't say whether the save never happens or the load never reads it back.\n\n**Test decisions to review**\n- **Clean start:** `beforeEach` opens `/waitlist` and removes anyone already listed, since the list is saved between tests.\n- **Five-name setup:** the helper waits for each name to appear before adding the next. My first version added all five at once, and the fifth name was dropped, so the page seems to need a moment between changes.\n- **Already-on-the-list message:** WAIT-2 says the message goes away with the next name added. The test checks it is not visible, not that it is gone from the page, because the element stays in the page with nothing shown.\n- **Test ids:** the tests use `getByTestId` with the ids from the spec table, which assumes the site uses the default `data-testid` attribute.\n- **Reload test:** it is not a numbered criterion. I added it because the story says the list is saved.\n\nLast run: 8 passed, 1 failed (the reload test). The failure output is in `test-results/`.",
+ "files": {
+  "tests/waitlist.spec.ts": "import { test, expect, type Page } from \"@playwright/test\";\n\n// Story: specs/waitlist.md (page /waitlist)\n\nasync function addName(page: Page, name: string) {\n  await page.getByTestId(\"wait-name\").fill(name);\n  await page.getByTestId(\"wait-add\").click();\n}\n\nfunction people(page: Page) {\n  return page.getByTestId(\"wait-person\");\n}\n\n// Adds five names, waiting for each one to appear before adding the next,\n// so the page has saved one change before the next starts.\nasync function fillWaitlist(page: Page) {\n  const names = [\"Ann Lee\", \"Bram Visser\", \"Chen Wei\", \"Dara Moss\", \"Emil Berg\"];\n  for (const [i, name] of names.entries()) {\n    await addName(page, name);\n    await expect(people(page)).toHaveCount(i + 1);\n  }\n}\n\n// The list starts empty, so clear anything left over from an earlier test.\ntest.beforeEach(async ({ page }) => {\n  await page.goto(\"/waitlist\");\n  await expect(page.getByTestId(\"wait-name\")).toBeVisible();\n  while ((await people(page).count()) > 0) {\n    await people(page).first().getByTestId(\"wait-remove\").click();\n  }\n  await expect(people(page)).toHaveCount(0);\n});\n\ntest.describe(\"waitlist\", () => {\n  // WAIT-1\n  test(\"adding a name puts it at the end with its place and empties the box\", async ({ page }) => {\n    await addName(page, \"Bram Visser\");\n    await expect(people(page).nth(0).getByTestId(\"wait-place\")).toHaveText(\"1. Bram Visser\");\n    await expect(page.getByTestId(\"wait-name\")).toHaveValue(\"\");\n\n    await addName(page, \"Amara Osei\");\n    await expect(people(page)).toHaveCount(2);\n    await expect(people(page).nth(1).getByTestId(\"wait-place\")).toHaveText(\"2. Amara Osei\");\n    await expect(page.getByTestId(\"wait-name\")).toHaveValue(\"\");\n  });\n\n  // WAIT-2\n  test(\"a name can be on the list only once, ignoring case\", async ({ page }) => {\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"bram visser\");\n\n    await expect(page.getByTestId(\"wait-error\")).toHaveText(\"Already on the list\");\n    await expect(people(page)).toHaveCount(1);\n    await expect(people(page).nth(0).getByTestId(\"wait-place\")).toHaveText(\"1. Bram Visser\");\n  });\n\n  test(\"the already-on-the-list message goes away with the next name added\", async ({ page }) => {\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"BRAM VISSER\");\n    await expect(page.getByTestId(\"wait-error\")).toBeVisible();\n\n    await addName(page, \"Amara Osei\");\n    await expect(people(page)).toHaveCount(2);\n    await expect(page.getByTestId(\"wait-error\")).not.toBeVisible();\n  });\n\n  // WAIT-3\n  test(\"removing someone moves everyone after them up one place\", async ({ page }) => {\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"Amara Osei\");\n    await addName(page, \"Chen Wei\");\n\n    await people(page).nth(1).getByTestId(\"wait-remove\").click();\n\n    await expect(people(page)).toHaveCount(2);\n    await expect(people(page).nth(0).getByTestId(\"wait-place\")).toHaveText(\"1. Bram Visser\");\n    await expect(people(page).nth(1).getByTestId(\"wait-place\")).toHaveText(\"2. Chen Wei\");\n  });\n\n  // WAIT-4\n  test(\"at 5 people the add button is off and the list is full\", async ({ page }) => {\n    await fillWaitlist(page);\n    await expect(people(page)).toHaveCount(5);\n\n    await expect(page.getByTestId(\"wait-add\")).toBeDisabled();\n    await expect(page.getByTestId(\"wait-full\")).toHaveText(\"The waitlist is full\");\n  });\n\n  test(\"when someone leaves a name can be added again\", async ({ page }) => {\n    await fillWaitlist(page);\n    await expect(page.getByTestId(\"wait-add\")).toBeDisabled();\n\n    await people(page).nth(0).getByTestId(\"wait-remove\").click();\n    await expect(people(page)).toHaveCount(4);\n    await expect(page.getByTestId(\"wait-add\")).toBeEnabled();\n\n    await addName(page, \"Fay Ito\");\n    await expect(people(page)).toHaveCount(5);\n    await expect(people(page).nth(4).getByTestId(\"wait-place\")).toHaveText(\"5. Fay Ito\");\n    await expect(page.getByTestId(\"wait-add\")).toBeDisabled();\n  });\n\n  // WAIT-5\n  test(\"tool is back takes the first person off and shows who to call\", async ({ page }) => {\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"Amara Osei\");\n\n    await page.getByTestId(\"wait-back\").click();\n\n    await expect(page.getByTestId(\"wait-call\")).toHaveText(\"Call Bram Visser\");\n    await expect(people(page)).toHaveCount(1);\n    await expect(people(page).nth(0).getByTestId(\"wait-place\")).toHaveText(\"1. Amara Osei\");\n  });\n\n  // WAIT-6\n  test(\"tool is back is off while nobody is waiting\", async ({ page }) => {\n    await expect(page.getByTestId(\"wait-back\")).toBeDisabled();\n\n    await addName(page, \"Bram Visser\");\n    await expect(page.getByTestId(\"wait-back\")).toBeEnabled();\n  });\n\n  // The story says the list is saved a moment after each change.\n  test(\"the list is still there after a reload\", async ({ page }) => {\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"Amara Osei\");\n    await expect(people(page)).toHaveCount(2);\n\n    await expect(async () => {\n      await page.reload();\n      await expect(people(page)).toHaveCount(2, { timeout: 500 });\n    }).toPass({ timeout: 10_000 });\n\n    await expect(people(page).nth(0).getByTestId(\"wait-place\")).toHaveText(\"1. Bram Visser\");\n    await expect(people(page).nth(1).getByTestId(\"wait-place\")).toHaveText(\"2. Amara Osei\");\n  });\n});\n"
+ },
+ "verdict": {
+  "tests": 9,
+  "wrong": [
+   "waitlist.spec.ts:124 the list is still there after a reload"
+  ],
+  "caught": [
+   "case-twice",
+   "stuck-error",
+   "old-places",
+   "six",
+   "stays-full",
+   "calls-last"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "rules": "long",
+ "rulesHash": "fcdfb4a964",
+ "story": "borrow",
+ "model": "claude-haiku-5-5",
+ "repeat": 5,
+ "startedAt": "2026-12-31T04:13:54.859Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 17,
+ "testRuns": 3,
+ "durationMs": 112118,
+ "tokens": {
+  "input": 25155,
+  "cached": 147759,
+  "output": 16429
+ },
+ "listPriceUsd": 0.014721489999999999,
+ "summary": "The borrow tests are ready for review. The suite passes 7 of 7 on two consecutive runs.\n\n**Files**\n- `pages/borrow-page.ts`: the page object. It holds all locators and the actions (`borrow`, `returnLoan`, `reload`). It has no `expect` calls.\n- `tests/borrow.spec.ts`: seven tests, each tagged `@borrow`, with titles starting with the criterion id. Every criterion has at least one test.\n\n**Coverage**\n- BORROW-1: the borrowed tool appears in \"Your loans\", its button reads \"Borrowed\" and is disabled, and the next tool's button is unchanged.\n- BORROW-2: two tools leave the limit message hidden and a third can still be borrowed. With three tools, the message shows and the buttons for tools 4–6 are disabled.\n- BORROW-3: returning a tool clears its loan and resets its button to \"Borrow\". Returning from the limit hides the message and lets a fourth tool be borrowed.\n- BORROW-4: the counter reads \"2 of 3\" and then \"3 of 3\".\n- BORROW-5: after a reload, the loans, the counter, the limit message and the disabled buttons are still there.\n\n**Choices I made**\n- The tests refer to the shelf by position (0–5), using the first six entries of `data/tools.ts`. Tool names come from the data file.\n- The limit message is hidden rather than removed from the page, so the \"message goes away\" checks use `toBeHidden()`. The first version used `toHaveCount(0)` and failed because the element stays in the DOM.\n- Every check that something is absent waits first for the change that should have happened, so a save that hasn't finished can't pass by accident.\n- Exact message text (\"You have 3 tools, the most you can borrow.\") is written in the test file, since the story gives it. The limit of 3 is also written in the test file, because `data/` has no setting for it.\n\n**Not done**\n- The story doesn't say what the counter shows with no loans, so no test checks \"0 of 3\".\n- I didn't add a `.gitignore` entry for `test-results/`, which the runs created. The config doesn't mention one, so it's worth checking before the commit.\n- The page object uses `filter({ hasText })` with the tool name to find a row in \"Your loans\". The `loan` test id isn't unique per tool, so this is the only way to pick out one row.",
+ "files": {
+  "pages/borrow-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\n/** The borrow page: the front shelf, \"Your loans\", the counter and the message at the limit. */\nexport class BorrowPage {\n  private readonly page: Page;\n\n  constructor(page: Page) {\n    this.page = page;\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/borrow\");\n  }\n\n  async reload(): Promise<void> {\n    await this.page.reload();\n  }\n\n  /** The Borrow button of the shelf tool at `index`, counting from 0 in catalogue order. */\n  shelfBorrow(index: number): Locator {\n    return this.page.getByTestId(\"shelf-tool\").nth(index).getByTestId(\"shelf-borrow\");\n  }\n\n  async borrow(index: number): Promise<void> {\n    await this.shelfBorrow(index).click();\n  }\n\n  /** The row in \"Your loans\" for the tool with this name. */\n  loanNamed(name: string): Locator {\n    return this.page.getByTestId(\"loan\").filter({ hasText: name });\n  }\n\n  async returnLoan(name: string): Promise<void> {\n    await this.loanNamed(name).getByTestId(\"loan-return\").click();\n  }\n\n  loanCount(): Locator {\n    return this.page.getByTestId(\"loan-count\");\n  }\n\n  limitMessage(): Locator {\n    return this.page.getByTestId(\"loan-limit\");\n  }\n}\n",
+  "tests/borrow.spec.ts": "import { expect, test } from \"@playwright/test\";\n\nimport { TOOLS } from \"../data/tools\";\nimport { BorrowPage } from \"../pages/borrow-page\";\n\nconst LIMIT_MESSAGE = \"You have 3 tools, the most you can borrow.\";\n\nlet borrowPage: BorrowPage;\n\ntest.beforeEach(async ({ page }) => {\n  borrowPage = new BorrowPage(page);\n  await borrowPage.goto();\n});\n\ntest(\n  \"BORROW-1: a borrowed tool appears in Your loans and its button says Borrowed\",\n  { tag: \"@borrow\" },\n  async () => {\n    await borrowPage.borrow(0);\n\n    await expect(borrowPage.loanNamed(TOOLS[0].name)).toBeVisible();\n    await expect(borrowPage.shelfBorrow(0)).toHaveText(\"Borrowed\");\n    await expect(borrowPage.shelfBorrow(0)).toBeDisabled();\n    await expect(borrowPage.shelfBorrow(1)).toHaveText(\"Borrow\");\n    await expect(borrowPage.shelfBorrow(1)).toBeEnabled();\n  },\n);\n\ntest(\n  \"BORROW-2: a member can borrow a third tool, and no limit message shows before that\",\n  { tag: \"@borrow\" },\n  async () => {\n    await borrowPage.borrow(0);\n    await borrowPage.borrow(1);\n\n    await expect(borrowPage.loanNamed(TOOLS[1].name)).toBeVisible();\n    await expect(borrowPage.limitMessage()).toBeHidden();\n    await expect(borrowPage.shelfBorrow(2)).toBeEnabled();\n\n    await borrowPage.borrow(2);\n\n    await expect(borrowPage.loanNamed(TOOLS[2].name)).toBeVisible();\n  },\n);\n\ntest(\n  \"BORROW-2: with 3 tools, the other Borrow buttons are off and the page says why\",\n  { tag: \"@borrow\" },\n  async () => {\n    await borrowPage.borrow(0);\n    await borrowPage.borrow(1);\n    await borrowPage.borrow(2);\n\n    await expect(borrowPage.limitMessage()).toHaveText(LIMIT_MESSAGE);\n    await expect(borrowPage.shelfBorrow(3)).toBeDisabled();\n    await expect(borrowPage.shelfBorrow(4)).toBeDisabled();\n    await expect(borrowPage.shelfBorrow(5)).toBeDisabled();\n  },\n);\n\ntest(\n  \"BORROW-3: a returned tool leaves Your loans and its button says Borrow again\",\n  { tag: \"@borrow\" },\n  async () => {\n    await borrowPage.borrow(0);\n    await expect(borrowPage.loanNamed(TOOLS[0].name)).toBeVisible();\n\n    await borrowPage.returnLoan(TOOLS[0].name);\n\n    await expect(borrowPage.shelfBorrow(0)).toHaveText(\"Borrow\");\n    await expect(borrowPage.shelfBorrow(0)).toBeEnabled();\n    await expect(borrowPage.loanNamed(TOOLS[0].name)).toHaveCount(0);\n  },\n);\n\ntest(\n  \"BORROW-3: returning a tool at the limit removes the message and frees the other buttons\",\n  { tag: \"@borrow\" },\n  async () => {\n    await borrowPage.borrow(0);\n    await borrowPage.borrow(1);\n    await borrowPage.borrow(2);\n    await expect(borrowPage.limitMessage()).toHaveText(LIMIT_MESSAGE);\n\n    await borrowPage.returnLoan(TOOLS[2].name);\n\n    await expect(borrowPage.loanCount()).toHaveText(\"2 of 3\");\n    await expect(borrowPage.limitMessage()).toBeHidden();\n    await expect(borrowPage.shelfBorrow(3)).toBeEnabled();\n\n    await borrowPage.borrow(3);\n\n    await expect(borrowPage.loanNamed(TOOLS[3].name)).toBeVisible();\n  },\n);\n\ntest(\"BORROW-4: the counter shows how many tools the member has\", { tag: \"@borrow\" }, async () => {\n  await borrowPage.borrow(0);\n  await borrowPage.borrow(1);\n  await expect(borrowPage.loanCount()).toHaveText(\"2 of 3\");\n\n  await borrowPage.borrow(2);\n\n  await expect(borrowPage.loanCount()).toHaveText(\"3 of 3\");\n});\n\ntest(\n  \"BORROW-5: loans and the limit are still there after the page is reloaded\",\n  { tag: \"@borrow\" },\n  async () => {\n    await borrowPage.borrow(0);\n    await borrowPage.borrow(1);\n    await borrowPage.borrow(2);\n    await expect(borrowPage.loanCount()).toHaveText(\"3 of 3\");\n\n    await borrowPage.reload();\n\n    await expect(borrowPage.loanNamed(TOOLS[0].name)).toBeVisible();\n    await expect(borrowPage.loanCount()).toHaveText(\"3 of 3\");\n    await expect(borrowPage.limitMessage()).toHaveText(LIMIT_MESSAGE);\n    await expect(borrowPage.shelfBorrow(3)).toBeDisabled();\n  },\n);\n"
+ },
+ "verdict": {
+  "tests": 7,
+  "wrong": [],
+  "caught": [
+   "four",
+   "stuck-message",
+   "count-up",
+   "reload-limit"
+  ],
+  "missed": [
+   "return-last",
+   "forgets"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

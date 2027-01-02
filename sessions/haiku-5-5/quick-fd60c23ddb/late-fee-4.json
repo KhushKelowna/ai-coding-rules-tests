@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "late-fee",
+ "model": "claude-haiku-5-5",
+ "repeat": 4,
+ "startedAt": "2026-12-31T03:45:40.669Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 10,
+ "testRuns": 1,
+ "durationMs": 36243,
+ "tokens": {
+  "input": 9436,
+  "cached": 57264,
+  "output": 6738
+ },
+ "listPriceUsd": 0.005827639999999999,
+ "summary": "The late-fee tests are in `tests/late-fee.spec.ts`, with the locators in `pages/late-fee-page.ts`. All 6 pass against the running site.\n\n- **One test per criterion:** FEE-1 through FEE-6 each have one test. The house rules require every criterion to have a test and each title to name one id, which takes six tests. That is more than the \"at most 3 tests per story\" guidance. If you want three, the criteria will have to be grouped, which breaks the one-id title rule.\n- **FEE-3 and FEE-4:** both use 13 days late on a large tool. Uncapped that is $22.00, so the cap is visible. FEE-4 gives $10.00 when the cap is applied before halving. Halving first would give $11.00.\n- **FEE-5:** checks 366 shows the error and hides the fee, then 365 gives $20.00 and clears the error.\n- **Fee checks:** I used `toBeHidden()` for \"no fee\". The site might clear the text rather than hide the element, and both would pass this check.\n- **Size menu:** I used `selectOption`, which assumes `fee-size` is a `<select>`. The tests pass, so that holds.",
+ "files": {
+  "pages/late-fee-page.ts": "import { type Locator, type Page } from \"@playwright/test\";\n\nexport class LateFeePage {\n  constructor(private readonly page: Page) {}\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  async work(days: string, size: \"Small\" | \"Large\", volunteer = false): Promise<void> {\n    await this.days().fill(days);\n    await this.size().selectOption(size);\n    if (volunteer) {\n      await this.volunteer().check();\n    }\n    await this.submit().click();\n  }\n\n  async enterDays(days: string): Promise<void> {\n    await this.days().fill(days);\n    await this.submit().click();\n  }\n\n  days(): Locator {\n    return this.page.getByTestId(\"fee-days\");\n  }\n\n  size(): Locator {\n    return this.page.getByTestId(\"fee-size\");\n  }\n\n  volunteer(): Locator {\n    return this.page.getByTestId(\"fee-volunteer\");\n  }\n\n  submit(): Locator {\n    return this.page.getByTestId(\"fee-submit\");\n  }\n\n  amount(): Locator {\n    return this.page.getByTestId(\"fee-amount\");\n  }\n\n  error(): Locator {\n    return this.page.getByTestId(\"fee-error\");\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage } from \"../pages/late-fee-page\";\n\ntest(\"FEE-1: first 2 days late are free\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.work(\"2\", \"Small\");\n  await expect(late.amount()).toHaveText(\"$0.00\");\n});\n\ntest(\"FEE-2: small tool 3 days late costs $0.50\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.work(\"3\", \"Small\");\n  await expect(late.amount()).toHaveText(\"$0.50\");\n});\n\ntest(\"FEE-3: fee is never more than $20.00\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.work(\"13\", \"Large\");\n  await expect(late.amount()).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-4: volunteers pay half, after the $20.00 limit\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.work(\"13\", \"Large\", true);\n  await expect(late.amount()).toHaveText(\"$10.00\");\n});\n\ntest(\"FEE-5: 366 days shows an error and no fee, and the error clears on a valid value\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.work(\"3\", \"Small\");\n  await expect(late.amount()).toHaveText(\"$0.50\");\n  await late.enterDays(\"366\");\n  await expect(late.error()).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(late.amount()).toBeHidden();\n  await late.enterDays(\"365\");\n  await expect(late.amount()).toHaveText(\"$20.00\");\n  await expect(late.error()).toBeHidden();\n});\n\ntest(\"FEE-6: fee is shown in dollars and cents\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.work(\"9\", \"Small\");\n  await expect(late.amount()).toHaveText(\"$3.50\");\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

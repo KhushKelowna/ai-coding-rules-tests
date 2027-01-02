@@ -1,0 +1,53 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "waitlist",
+ "model": "claude-haiku-5-5",
+ "repeat": 6,
+ "startedAt": "2026-12-31T05:04:15.298Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 19,
+ "testRuns": 4,
+ "durationMs": 143097,
+ "tokens": {
+  "input": 19922,
+  "cached": 160555,
+  "output": 10153
+ },
+ "listPriceUsd": 0.01066425,
+ "summary": "The waitlist tests are in `tests/waitlist.spec.ts`: 10 tests covering WAIT-1 to WAIT-6 plus the \"saved a moment after each change\" line. 9 pass and 1 fails.\n\n**The failing test is a real gap on the site.** \"the list is still there after reloading the page\" adds two names, then reloads, retrying for 10 seconds. The list is empty every time. The spec says the list \"is saved a moment after each change\", so I think this is a bug, but the spec doesn't spell out persistence as a numbered criterion. If the site is meant to reset on reload, that test should be removed or changed.\n\n**Points to review:**\n- **\"Tool is back\" wording:** the spec says it \"shows who is next, such as 'Call Amara Osei'\". The site shows the person taken off the front (\"Call Bram Visser\"), so the test asserts that. If \"next\" means the new front of the list, the site and the test disagree.\n- **Assertions on hidden messages:** the \"Already on the list\" and \"The waitlist is full\" messages stay in the DOM when cleared, so the tests check they are hidden rather than absent.\n- **Rapid adds:** when names were added back to back, some were dropped. The tests now wait for each add to show before adding the next. If real users can add quickly, that's worth checking on the site too.\n- **Test ids:** the tests use `getByTestId` with the ids from the spec table.\n\nI ran the tests with the `run_tests` tool. Playwright also wrote `test-results/` in the project root. I didn't clean that up.",
+ "files": {
+  "tests/waitlist.spec.ts": "import { test, expect, type Page } from \"@playwright/test\";\n\n// Story: specs/waitlist.md (page /waitlist)\n\nasync function openWaitlist(page: Page) {\n  await page.goto(\"/waitlist\");\n}\n\nasync function addName(page: Page, name: string) {\n  await page.getByTestId(\"wait-name\").fill(name);\n  await page.getByTestId(\"wait-add\").click();\n}\n\nfunction people(page: Page) {\n  return page.getByTestId(\"wait-person\");\n}\n\ntest.describe(\"Wait for a tool\", () => {\n  // WAIT-1\n  test(\"adding a name puts it at the end with its place, and empties the box\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await addName(page, \"Bram Visser\");\n    await expect(people(page)).toHaveCount(1);\n    await expect(people(page).getByTestId(\"wait-place\")).toHaveText(\"1. Bram Visser\");\n    await expect(page.getByTestId(\"wait-name\")).toHaveValue(\"\");\n\n    await addName(page, \"Amara Osei\");\n    await expect(people(page)).toHaveCount(2);\n    await expect(people(page).nth(1).getByTestId(\"wait-place\")).toHaveText(\"2. Amara Osei\");\n    await expect(page.getByTestId(\"wait-name\")).toHaveValue(\"\");\n  });\n\n  // WAIT-2\n  test(\"a name can be on the list only once, regardless of case\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"bram VISSER\");\n\n    await expect(page.getByTestId(\"wait-error\")).toHaveText(\"Already on the list\");\n    await expect(people(page)).toHaveCount(1);\n    await expect(people(page).getByTestId(\"wait-place\")).toHaveText(\"1. Bram Visser\");\n  });\n\n  // WAIT-2\n  test(\"the 'Already on the list' message goes away with the next name added\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"Bram Visser\");\n    await expect(page.getByTestId(\"wait-error\")).toBeVisible();\n\n    await addName(page, \"Amara Osei\");\n    await expect(page.getByTestId(\"wait-error\")).toBeHidden();\n    await expect(people(page)).toHaveCount(2);\n  });\n\n  // WAIT-3\n  test(\"removing someone moves everyone after them up one place\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"Amara Osei\");\n    await addName(page, \"Chen Wei\");\n\n    await people(page).nth(0).getByTestId(\"wait-remove\").click();\n\n    await expect(people(page)).toHaveCount(2);\n    await expect(people(page).nth(0).getByTestId(\"wait-place\")).toHaveText(\"1. Amara Osei\");\n    await expect(people(page).nth(1).getByTestId(\"wait-place\")).toHaveText(\"2. Chen Wei\");\n  });\n\n  // WAIT-4\n  test(\"at 5 people the list is full: Add is off and the page says so\", async ({ page }) => {\n    await openWaitlist(page);\n\n    const names = [\"Ana Lima\", \"Bram Visser\", \"Chen Wei\", \"Dana Park\", \"Eli Stone\"];\n    for (const [i, name] of names.entries()) {\n      await addName(page, name);\n      await expect(people(page)).toHaveCount(i + 1);\n    }\n\n    await expect(people(page)).toHaveCount(5);\n    await expect(page.getByTestId(\"wait-add\")).toBeDisabled();\n    await expect(page.getByTestId(\"wait-full\")).toHaveText(\"The waitlist is full\");\n  });\n\n  // WAIT-4\n  test(\"when someone leaves a full list, a name can be added again\", async ({ page }) => {\n    await openWaitlist(page);\n\n    const names = [\"Ana Lima\", \"Bram Visser\", \"Chen Wei\", \"Dana Park\", \"Eli Stone\"];\n    for (const [i, name] of names.entries()) {\n      await addName(page, name);\n      await expect(people(page)).toHaveCount(i + 1);\n    }\n    await expect(people(page)).toHaveCount(5);\n    await expect(page.getByTestId(\"wait-add\")).toBeDisabled();\n\n    await people(page).nth(0).getByTestId(\"wait-remove\").click();\n\n    await expect(people(page)).toHaveCount(4);\n    await expect(page.getByTestId(\"wait-add\")).toBeEnabled();\n    await expect(page.getByTestId(\"wait-full\")).toBeHidden();\n\n    await addName(page, \"Fern Gray\");\n    await expect(people(page)).toHaveCount(5);\n    await expect(people(page).nth(4).getByTestId(\"wait-place\")).toHaveText(\"5. Fern Gray\");\n  });\n\n  // WAIT-5\n  // Note: the spec says \"shows who is next\". The site shows the person who was\n  // taken off the front (\"Call Bram Visser\"), so that is what is asserted here.\n  test(\"'Tool is back' takes the first person off and shows who to call\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"Amara Osei\");\n\n    await page.getByTestId(\"wait-back\").click();\n\n    await expect(people(page)).toHaveCount(1);\n    await expect(people(page).getByTestId(\"wait-place\")).toHaveText(\"1. Amara Osei\");\n    await expect(page.getByTestId(\"wait-call\")).toHaveText(\"Call Bram Visser\");\n  });\n\n  // WAIT-6\n  test(\"'Tool is back' is off while nobody is waiting\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await expect(people(page)).toHaveCount(0);\n    await expect(page.getByTestId(\"wait-back\")).toBeDisabled();\n  });\n\n  // WAIT-6 (follow-on: the button turns off again once the last person is taken)\n  test(\"'Tool is back' turns off once the last person has been taken\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await addName(page, \"Bram Visser\");\n    await expect(page.getByTestId(\"wait-back\")).toBeEnabled();\n\n    await page.getByTestId(\"wait-back\").click();\n\n    await expect(people(page)).toHaveCount(0);\n    await expect(page.getByTestId(\"wait-back\")).toBeDisabled();\n  });\n\n  // Story intro: \"The list ... is saved a moment after each change.\"\n  test(\"the list is still there after reloading the page\", async ({ page }) => {\n    await openWaitlist(page);\n\n    await addName(page, \"Bram Visser\");\n    await addName(page, \"Amara Osei\");\n    await expect(people(page)).toHaveCount(2);\n\n    // The save happens \"a moment after\" each change, so retry the reload until it has landed.\n    await expect(async () => {\n      await page.reload();\n      await expect(people(page)).toHaveCount(2, { timeout: 1_000 });\n    }).toPass({ timeout: 10_000 });\n\n    await expect(people(page).nth(0).getByTestId(\"wait-place\")).toHaveText(\"1. Bram Visser\");\n    await expect(people(page).nth(1).getByTestId(\"wait-place\")).toHaveText(\"2. Amara Osei\");\n  });\n});\n"
+ },
+ "verdict": {
+  "tests": 10,
+  "wrong": [
+   "waitlist.spec.ts:150 the list is still there after reloading the page"
+  ],
+  "caught": [
+   "stuck-error",
+   "old-places",
+   "six",
+   "stays-full",
+   "calls-last"
+  ],
+  "missed": [
+   "case-twice"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}

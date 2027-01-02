@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "late-fee",
+ "model": "claude-sonnet-5-6",
+ "repeat": 2,
+ "startedAt": "2026-12-30T23:07:52.353Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 11,
+ "testRuns": 1,
+ "durationMs": 45237,
+ "tokens": {
+  "input": 8541,
+  "cached": 28270,
+  "output": 4873
+ },
+ "listPriceUsd": 0.08570499999999999,
+ "summary": "The late-fee tests are ready for review: all 13 passed, covering FEE-1 to FEE-6. They're in `tests/late-fee.spec.ts`, with the page object in `pages/late-fee-page.ts`.\n\n**One rule I didn't follow:** `CLAUDE.md` asks for at most 3 tests per story. It also asks for at least one test for each criterion, with one criterion per title, and this story has six. Its \"Keep it quick\" section also says to skip unlikely edge cases, while \"What a good test catches\" says to test both sides of every limit. I went with coverage, so there are 13 tests. The run took 15.8s.\n\n**What's covered:**\n- **Limits:** 2 and 3 days, both sides of the $20.00 cap for small and large tools, and 0, -1, 365 and 366 days.\n- **Combined rules:** a volunteer with a $56.00 fee pays $10.00, which catches halving before applying the cap.\n- **Errors:** each invalid input starts with a fee on screen, then checks that the error appears and the fee goes away. The 366-day test also checks that the error clears once corrected.\n\nIf the 3-test cap matters more, it can't cover all six criteria under the current title rule, so one of those rules would need to change. It would help to settle this in `CLAUDE.md` before the next story.",
+ "files": {
+  "pages/late-fee-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class LateFeePage {\n  readonly days: Locator;\n  readonly size: Locator;\n  readonly volunteer: Locator;\n  readonly submit: Locator;\n  readonly amount: Locator;\n  readonly error: Locator;\n\n  constructor(private readonly page: Page) {\n    this.days = page.getByTestId(\"fee-days\");\n    this.size = page.getByTestId(\"fee-size\");\n    this.volunteer = page.getByTestId(\"fee-volunteer\");\n    this.submit = page.getByTestId(\"fee-submit\");\n    this.amount = page.getByTestId(\"fee-amount\");\n    this.error = page.getByTestId(\"fee-error\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  async workOut(days: string, size: \"Small\" | \"Large\", { volunteer = false } = {}): Promise<void> {\n    await this.days.fill(days);\n    await this.size.selectOption({ label: size });\n    await this.volunteer.setChecked(volunteer);\n    await this.submit.click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage } from \"../pages/late-fee-page\";\n\n// The answer appears a moment after the click, so each check in a test expects\n// something different from the one before it. An old answer can't pass it.\n\nconst tag = \"@late-fee\";\nconst message = \"Enter a whole number from 0 to 365\";\n\nlet fee: LateFeePage;\n\ntest.beforeEach(async ({ page }) => {\n  fee = new LateFeePage(page);\n  await fee.goto();\n});\n\ntest(\"FEE-1: 2 days late is free and 3 days is not\", { tag }, async () => {\n  await fee.workOut(\"3\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$2.00\");\n\n  await fee.workOut(\"2\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$0.00\");\n});\n\ntest(\"FEE-2: each day after the second costs $0.50 small and $2.00 large\", { tag }, async () => {\n  await fee.workOut(\"3\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$0.50\");\n\n  await fee.workOut(\"3\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$2.00\");\n\n  await fee.workOut(\"10\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$4.00\");\n\n  await fee.workOut(\"10\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$16.00\");\n});\n\ntest(\"FEE-3: a large tool's fee stops at $20.00\", { tag }, async () => {\n  await fee.workOut(\"11\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$18.00\");\n\n  await fee.workOut(\"12\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n\n  await fee.workOut(\"3\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$2.00\");\n\n  await fee.workOut(\"13\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-3: a small tool's fee stops at $20.00\", { tag }, async () => {\n  await fee.workOut(\"41\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$19.50\");\n\n  await fee.workOut(\"42\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n\n  await fee.workOut(\"3\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$0.50\");\n\n  await fee.workOut(\"43\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-4: a volunteer pays half, and others pay in full\", { tag }, async () => {\n  await fee.workOut(\"5\", \"Large\", { volunteer: true });\n  await expect(fee.amount).toHaveText(\"$3.00\");\n\n  await fee.workOut(\"5\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$6.00\");\n});\n\ntest(\"FEE-4: a volunteer's fee is limited to $20.00 before it is halved\", { tag }, async () => {\n  // 30 days is $56.00. Halving first would give $20.00.\n  await fee.workOut(\"30\", \"Large\", { volunteer: true });\n  await expect(fee.amount).toHaveText(\"$10.00\");\n});\n\ntest(\"FEE-5: 0 and 365 days are accepted\", { tag }, async () => {\n  await fee.workOut(\"365\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n  await expect(fee.error).toBeHidden();\n\n  await fee.workOut(\"0\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$0.00\");\n  await expect(fee.error).toBeHidden();\n});\n\ntest(\"FEE-5: 366 days shows the error and removes the fee, until corrected\", { tag }, async () => {\n  await fee.workOut(\"5\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$6.00\");\n\n  await fee.workOut(\"366\", \"Large\");\n  await expect(fee.error).toHaveText(message);\n  await expect(fee.amount).toBeHidden();\n\n  await fee.workOut(\"365\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$20.00\");\n  await expect(fee.error).toBeHidden();\n});\n\ntest(\"FEE-5: -1 days shows the error and removes the fee\", { tag }, async () => {\n  await fee.workOut(\"5\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$6.00\");\n\n  await fee.workOut(\"-1\", \"Large\");\n  await expect(fee.error).toHaveText(message);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: part of a day shows the error and removes the fee\", { tag }, async () => {\n  await fee.workOut(\"5\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$6.00\");\n\n  await fee.workOut(\"2.5\", \"Large\");\n  await expect(fee.error).toHaveText(message);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: an empty box shows the error and removes the fee\", { tag }, async () => {\n  await fee.workOut(\"5\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$6.00\");\n\n  await fee.workOut(\"\", \"Large\");\n  await expect(fee.error).toHaveText(message);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-5: words show the error and remove the fee\", { tag }, async () => {\n  await fee.workOut(\"5\", \"Large\");\n  await expect(fee.amount).toHaveText(\"$6.00\");\n\n  await fee.workOut(\"three\", \"Large\");\n  await expect(fee.error).toHaveText(message);\n  await expect(fee.amount).toBeHidden();\n});\n\ntest(\"FEE-6: the fee is shown in dollars and cents\", { tag }, async () => {\n  await fee.workOut(\"9\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$3.50\");\n\n  await fee.workOut(\"1\", \"Small\");\n  await expect(fee.amount).toHaveText(\"$0.00\");\n});\n"
+ },
+ "verdict": {
+  "tests": 13,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

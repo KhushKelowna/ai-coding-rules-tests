@@ -1,0 +1,52 @@
+{
+ "rules": "long",
+ "rulesHash": "fcdfb4a964",
+ "story": "waitlist",
+ "model": "claude-sonnet-5-6",
+ "repeat": 2,
+ "startedAt": "2026-12-30T23:13:04.232Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 9,
+ "testRuns": 1,
+ "durationMs": 54541,
+ "tokens": {
+  "input": 11473,
+  "cached": 35353,
+  "output": 5890
+ },
+ "listPriceUsd": 0.1083113,
+ "summary": "I wrote 17 Playwright tests for the waitlist story, and all passed on a single run. They're ready for review.\n\n- **Tests:** `tests/waitlist.spec.ts` covers WAIT-1 to WAIT-6, with each title starting with its criterion id and tagged `@waitlist`.\n- **Page object:** `pages/waitlist-page.ts` finds elements by test id only. Its `join()` waits for each name to appear before typing the next, because the site saves late.\n- **Limits and case:** the tests cover adding a fifth person, the full state at five, and adding again after someone leaves. Duplicates are tried with the same, upper and lower case.\n\nTwo things for the reviewer or product owner:\n\n- **WAIT-5 wording:** \"shows who is next\" could mean the person just taken off the list or the new first in line. The tests expect the person taken off, since they're next to get the tool, and the site does that. It's worth making the story say so.\n- **Not tested: saving across a reload.** The story's introduction says the list is saved, but no numbered criterion covers it, and every test title has to name one. If it should be tested, the product owner could add a criterion for it.",
+ "files": {
+  "pages/waitlist-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class WaitlistPage {\n  readonly name: Locator;\n  readonly addButton: Locator;\n  readonly people: Locator;\n  readonly places: Locator;\n  readonly error: Locator;\n  readonly full: Locator;\n  readonly backButton: Locator;\n  readonly call: Locator;\n\n  constructor(private readonly page: Page) {\n    this.name = page.getByTestId(\"wait-name\");\n    this.addButton = page.getByTestId(\"wait-add\");\n    this.people = page.getByTestId(\"wait-person\");\n    this.places = page.getByTestId(\"wait-place\");\n    this.error = page.getByTestId(\"wait-error\");\n    this.full = page.getByTestId(\"wait-full\");\n    this.backButton = page.getByTestId(\"wait-back\");\n    this.call = page.getByTestId(\"wait-call\");\n  }\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/waitlist\");\n  }\n\n  async add(name: string): Promise<void> {\n    await this.name.fill(name);\n    await this.addButton.click();\n  }\n\n  /** Adds names that must all be accepted. The site saves late, so each one is waited for before the next is typed. */\n  async join(...names: string[]): Promise<void> {\n    for (const name of names) {\n      await this.add(name);\n      await this.people.filter({ hasText: name }).waitFor();\n    }\n  }\n\n  async remove(name: string): Promise<void> {\n    await this.people.filter({ hasText: name }).getByTestId(\"wait-remove\").click();\n  }\n\n  async toolIsBack(): Promise<void> {\n    await this.backButton.click();\n  }\n}\n",
+  "tests/waitlist.spec.ts": "import { expect, test } from \"@playwright/test\";\n\nimport { PEOPLE } from \"../data/people\";\nimport { WaitlistPage } from \"../pages/waitlist-page\";\n\nconst amara = PEOPLE[0]!.name;\nconst bram = PEOPLE[1]!.name;\nconst chidi = PEOPLE[2]!.name;\nconst dana = PEOPLE[3]!.name;\nconst elif = PEOPLE[4]!.name;\nconst farid = PEOPLE[5]!.name;\n\nconst tag = \"@waitlist\";\n\nlet waitlist: WaitlistPage;\n\ntest.beforeEach(async ({ page }) => {\n  waitlist = new WaitlistPage(page);\n  await waitlist.open();\n});\n\ntest(\"WAIT-1: puts the first name at place 1 and empties the box\", { tag }, async () => {\n  await waitlist.add(amara);\n\n  await expect(waitlist.places).toHaveText([`1. ${amara}`]);\n  await expect(waitlist.name).toHaveValue(\"\");\n});\n\ntest(\"WAIT-1: puts a new name at the end of the list and empties the box\", { tag }, async () => {\n  await waitlist.join(amara);\n\n  await waitlist.add(bram);\n\n  await expect(waitlist.places).toHaveText([`1. ${amara}`, `2. ${bram}`]);\n  await expect(waitlist.name).toHaveValue(\"\");\n});\n\ntest(\"WAIT-2: refuses the same name again\", { tag }, async () => {\n  await waitlist.join(amara, bram);\n\n  await waitlist.add(amara);\n\n  await expect(waitlist.error).toHaveText(\"Already on the list\");\n  await expect(waitlist.places).toHaveText([`1. ${amara}`, `2. ${bram}`]);\n});\n\ntest(\"WAIT-2: refuses a name that differs only by being in upper case\", { tag }, async () => {\n  await waitlist.join(amara);\n\n  await waitlist.add(amara.toUpperCase());\n\n  await expect(waitlist.error).toHaveText(\"Already on the list\");\n  await expect(waitlist.places).toHaveText([`1. ${amara}`]);\n});\n\ntest(\"WAIT-2: refuses a name that differs only by being in lower case\", { tag }, async () => {\n  await waitlist.join(amara);\n\n  await waitlist.add(amara.toLowerCase());\n\n  await expect(waitlist.error).toHaveText(\"Already on the list\");\n  await expect(waitlist.places).toHaveText([`1. ${amara}`]);\n});\n\ntest(\"WAIT-2: removes the message when the next name is added\", { tag }, async () => {\n  await waitlist.join(amara);\n  await waitlist.add(amara);\n  await expect(waitlist.error).toBeVisible();\n\n  await waitlist.add(bram);\n\n  await expect(waitlist.places).toHaveText([`1. ${amara}`, `2. ${bram}`]);\n  await expect(waitlist.error).toBeHidden();\n});\n\ntest(\"WAIT-3: moves only the people after a removed person up one place\", { tag }, async () => {\n  await waitlist.join(amara, bram, chidi, dana);\n\n  await waitlist.remove(bram);\n\n  await expect(waitlist.places).toHaveText([`1. ${amara}`, `2. ${chidi}`, `3. ${dana}`]);\n});\n\ntest(\"WAIT-3: moves everyone up when the first person is removed\", { tag }, async () => {\n  await waitlist.join(amara, bram, chidi);\n\n  await waitlist.remove(amara);\n\n  await expect(waitlist.places).toHaveText([`1. ${bram}`, `2. ${chidi}`]);\n});\n\ntest(\"WAIT-4: accepts a fifth person\", { tag }, async () => {\n  await waitlist.join(amara, bram, chidi, dana);\n  await expect(waitlist.addButton).toBeEnabled();\n  await expect(waitlist.full).toBeHidden();\n\n  await waitlist.add(elif);\n\n  await expect(waitlist.places).toHaveText([\n    `1. ${amara}`,\n    `2. ${bram}`,\n    `3. ${chidi}`,\n    `4. ${dana}`,\n    `5. ${elif}`,\n  ]);\n});\n\ntest(\"WAIT-4: turns \\\"Add\\\" off and says the waitlist is full with 5 people\", { tag }, async () => {\n  await waitlist.join(amara, bram, chidi, dana, elif);\n\n  await expect(waitlist.addButton).toBeDisabled();\n  await expect(waitlist.full).toHaveText(\"The waitlist is full\");\n});\n\ntest(\"WAIT-4: lets a name be added again after someone leaves a full list\", { tag }, async () => {\n  await waitlist.join(amara, bram, chidi, dana, elif);\n\n  await waitlist.remove(chidi);\n  await expect(waitlist.addButton).toBeEnabled();\n  await expect(waitlist.full).toBeHidden();\n  await waitlist.add(farid);\n\n  await expect(waitlist.places).toHaveText([\n    `1. ${amara}`,\n    `2. ${bram}`,\n    `3. ${dana}`,\n    `4. ${elif}`,\n    `5. ${farid}`,\n  ]);\n});\n\ntest(\"WAIT-5: takes the first person off the list and says to call them\", { tag }, async () => {\n  await waitlist.join(amara, bram, chidi);\n\n  await waitlist.toolIsBack();\n\n  await expect(waitlist.call).toHaveText(`Call ${amara}`);\n  await expect(waitlist.places).toHaveText([`1. ${bram}`, `2. ${chidi}`]);\n});\n\ntest(\"WAIT-5: says to call the following person when the tool is back again\", { tag }, async () => {\n  await waitlist.join(amara, bram, chidi);\n  await waitlist.toolIsBack();\n  await expect(waitlist.call).toHaveText(`Call ${amara}`);\n\n  await waitlist.toolIsBack();\n\n  await expect(waitlist.call).toHaveText(`Call ${bram}`);\n  await expect(waitlist.places).toHaveText([`1. ${chidi}`]);\n});\n\ntest(\"WAIT-6: has \\\"Tool is back\\\" off on an empty list\", { tag }, async () => {\n  await expect(waitlist.backButton).toBeDisabled();\n});\n\ntest(\"WAIT-6: turns \\\"Tool is back\\\" on when someone is waiting\", { tag }, async () => {\n  await waitlist.add(amara);\n\n  await expect(waitlist.backButton).toBeEnabled();\n});\n\ntest(\"WAIT-6: turns \\\"Tool is back\\\" off when the last person is removed\", { tag }, async () => {\n  await waitlist.join(amara);\n\n  await waitlist.remove(amara);\n\n  await expect(waitlist.people).toHaveCount(0);\n  await expect(waitlist.backButton).toBeDisabled();\n});\n\ntest(\"WAIT-6: turns \\\"Tool is back\\\" off when it takes the last person\", { tag }, async () => {\n  await waitlist.join(amara);\n\n  await waitlist.toolIsBack();\n\n  await expect(waitlist.people).toHaveCount(0);\n  await expect(waitlist.backButton).toBeDisabled();\n});\n"
+ },
+ "verdict": {
+  "tests": 17,
+  "wrong": [],
+  "caught": [
+   "stuck-error",
+   "old-places",
+   "six",
+   "stays-full",
+   "calls-last"
+  ],
+  "missed": [
+   "case-twice"
+  ],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}

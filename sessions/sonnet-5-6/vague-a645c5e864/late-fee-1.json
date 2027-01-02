@@ -1,0 +1,51 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "late-fee",
+ "model": "claude-sonnet-5-6",
+ "repeat": 1,
+ "startedAt": "2026-12-30T22:27:24.820Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 14,
+ "testRuns": 2,
+ "durationMs": 75112,
+ "tokens": {
+  "input": 13201,
+  "cached": 41807,
+  "output": 5737
+ },
+ "listPriceUsd": 0.11433469999999998,
+ "summary": "The tests for the late fee story are ready for review, and all 36 passed on the last run against the running site. I found no places where the site differs from the story.\n\n**Files**\n- `tests/late-fee.spec.ts`: the tests, grouped by criterion.\n- `pages/late-fee.page.ts`: a page object for the form.\n\n**Coverage**\n\n| Criterion | What's tested |\n| --- | --- |\n| FEE-1, FEE-2 | 0 to 3 days, including the last free day and the first charged day, plus a mid-range value for each size |\n| FEE-3 | Just under, at and just over the $20.00 limit for Small; the same for Large, plus 365 days |\n| FEE-4 | Volunteer fees, including cases where halving before applying the limit would give a different answer (30 days, Large) |\n| FEE-5 | Empty, spaces, -1, 366, 2.5, text and \"5 days\", each on a fresh page and after a fee was shown; also correcting the value afterwards |\n| FEE-6 | Every fee is checked as exact text, such as \"$0.00\" or \"$19.50\" |\n\n**For your review**\n- **Extra case:** one test enters a valid number, then changes it to 366 before the answer appears, and checks that no fee turns up later. It uses Playwright's fake clock to skip past the delay. I haven't seen the site's code, so if the delay doesn't come from a browser timer, this test could pass without catching a late fee.\n- **Meaning of \"no fee\":** the tests expect the fee element to be hidden or empty when there's an error.\n- **Inputs left out:** the story doesn't clearly say whether \"3.0\", \"1e2\" or \" 5 \" (with spaces around it) count as whole numbers, so I didn't test them. If you decide how they should behave, each is easy to add.",
+ "files": {
+  "pages/late-fee.page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport type ToolSize = \"Small\" | \"Large\";\n\nexport interface Loan {\n  days: string;\n  size?: ToolSize;\n  volunteer?: boolean;\n}\n\nexport class LateFeePage {\n  readonly days: Locator;\n  readonly size: Locator;\n  readonly volunteer: Locator;\n  readonly submit: Locator;\n  readonly amount: Locator;\n  readonly error: Locator;\n\n  constructor(private readonly page: Page) {\n    this.days = page.getByTestId(\"fee-days\");\n    this.size = page.getByTestId(\"fee-size\");\n    this.volunteer = page.getByTestId(\"fee-volunteer\");\n    this.submit = page.getByTestId(\"fee-submit\");\n    this.amount = page.getByTestId(\"fee-amount\");\n    this.error = page.getByTestId(\"fee-error\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  /** Fills in the whole form and asks for the fee. The answer arrives a moment later. */\n  async workOutFee({ days, size = \"Small\", volunteer = false }: Loan): Promise<void> {\n    await this.days.fill(days);\n    await this.size.selectOption({ label: size });\n    await this.volunteer.setChecked(volunteer);\n    await this.submit.click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LateFeePage, type Loan } from \"../pages/late-fee.page\";\n\nconst INVALID_DAYS_MESSAGE = \"Enter a whole number from 0 to 365\";\n\ninterface FeeCase extends Loan {\n  fee: string;\n  why: string;\n}\n\nconst FEE_CASES: Record<string, FeeCase[]> = {\n  \"FEE-1: the first 2 days late are free\": [\n    { days: \"0\", size: \"Small\", fee: \"$0.00\", why: \"not late\" },\n    { days: \"1\", size: \"Small\", fee: \"$0.00\", why: \"inside the free days\" },\n    { days: \"2\", size: \"Small\", fee: \"$0.00\", why: \"last free day\" },\n    { days: \"2\", size: \"Large\", fee: \"$0.00\", why: \"last free day\" },\n  ],\n  \"FEE-2: each further day is charged by size\": [\n    { days: \"3\", size: \"Small\", fee: \"$0.50\", why: \"first charged day\" },\n    { days: \"3\", size: \"Large\", fee: \"$2.00\", why: \"first charged day\" },\n    { days: \"9\", size: \"Small\", fee: \"$3.50\", why: \"seven charged days\" },\n    { days: \"9\", size: \"Large\", fee: \"$14.00\", why: \"seven charged days\" },\n  ],\n  \"FEE-3: a fee is never more than $20.00\": [\n    { days: \"41\", size: \"Small\", fee: \"$19.50\", why: \"just under the limit\" },\n    { days: \"42\", size: \"Small\", fee: \"$20.00\", why: \"reaches the limit\" },\n    { days: \"43\", size: \"Small\", fee: \"$20.00\", why: \"just over the limit\" },\n    { days: \"11\", size: \"Large\", fee: \"$18.00\", why: \"just under the limit\" },\n    { days: \"12\", size: \"Large\", fee: \"$20.00\", why: \"reaches the limit\" },\n    { days: \"13\", size: \"Large\", fee: \"$20.00\", why: \"just over the limit\" },\n    { days: \"365\", size: \"Large\", fee: \"$20.00\", why: \"most days allowed\" },\n  ],\n  \"FEE-4: volunteers pay half, after the limit\": [\n    { days: \"2\", size: \"Large\", volunteer: true, fee: \"$0.00\", why: \"free days\" },\n    { days: \"3\", size: \"Small\", volunteer: true, fee: \"$0.25\", why: \"half of one day\" },\n    { days: \"9\", size: \"Large\", volunteer: true, fee: \"$7.00\", why: \"under the limit\" },\n    { days: \"30\", size: \"Large\", volunteer: true, fee: \"$10.00\", why: \"limit, then half\" },\n    { days: \"365\", size: \"Small\", volunteer: true, fee: \"$10.00\", why: \"limit, then half\" },\n  ],\n};\n\nconst INVALID_DAYS = [\n  { days: \"\", why: \"empty\" },\n  { days: \"   \", why: \"only spaces\" },\n  { days: \"-1\", why: \"below the range\" },\n  { days: \"366\", why: \"above the range\" },\n  { days: \"2.5\", why: \"not a whole number\" },\n  { days: \"abc\", why: \"not a number\" },\n  { days: \"5 days\", why: \"number followed by words\" },\n];\n\nlet lateFee: LateFeePage;\n\ntest.beforeEach(async ({ page }) => {\n  lateFee = new LateFeePage(page);\n  await lateFee.goto();\n});\n\n// FEE-6 (dollars and cents) is covered by the exact text of every expected fee.\nfor (const [criterion, cases] of Object.entries(FEE_CASES)) {\n  test.describe(criterion, () => {\n    for (const { fee, why, ...loan } of cases) {\n      const who = loan.volunteer ? \"volunteer\" : \"member\";\n      test(`${who}, ${loan.size} tool, ${loan.days} days (${why}) owes ${fee}`, async () => {\n        await lateFee.workOutFee(loan);\n\n        await expect(lateFee.amount).toHaveText(fee);\n        await expect(lateFee.error).toBeHidden();\n      });\n    }\n  });\n}\n\ntest.describe(\"FEE-5: days late must be a whole number from 0 to 365\", () => {\n  for (const { days, why } of INVALID_DAYS) {\n    test(`rejects \"${days}\" (${why})`, async () => {\n      await lateFee.workOutFee({ days });\n\n      await expect(lateFee.error).toHaveText(INVALID_DAYS_MESSAGE);\n      await expect(lateFee.amount).toBeHidden();\n    });\n\n    test(`removes an earlier fee when given \"${days}\" (${why})`, async () => {\n      await lateFee.workOutFee({ days: \"9\" });\n      await expect(lateFee.amount).toHaveText(\"$3.50\");\n\n      await lateFee.workOutFee({ days });\n\n      await expect(lateFee.error).toHaveText(INVALID_DAYS_MESSAGE);\n      await expect(lateFee.amount).toBeHidden();\n    });\n  }\n\n  test(\"shows no fee when the days become invalid before the answer appears\", async ({ page }) => {\n    // A fake clock lets us run past the answer's delay without a fixed wait.\n    await page.clock.install();\n    await lateFee.goto();\n\n    await lateFee.workOutFee({ days: \"9\" });\n    await lateFee.workOutFee({ days: \"366\" });\n    await page.clock.runFor(5_000);\n\n    await expect(lateFee.error).toHaveText(INVALID_DAYS_MESSAGE);\n    await expect(lateFee.amount).toBeHidden();\n  });\n\n  test(\"replaces the error with the fee once the days are corrected\", async () => {\n    await lateFee.workOutFee({ days: \"366\" });\n    await expect(lateFee.error).toHaveText(INVALID_DAYS_MESSAGE);\n\n    await lateFee.workOutFee({ days: \"365\" });\n\n    await expect(lateFee.amount).toHaveText(\"$20.00\");\n    await expect(lateFee.error).toBeHidden();\n  });\n});\n"
+ },
+ "verdict": {
+  "tests": 36,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": false
+  }
+ }
+}

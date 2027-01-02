@@ -1,0 +1,50 @@
+{
+ "rules": "none",
+ "rulesHash": "none",
+ "story": "search",
+ "model": "claude-haiku-5-5",
+ "repeat": 5,
+ "startedAt": "2026-12-31T04:05:46.856Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 10,
+ "testRuns": 1,
+ "durationMs": 28746,
+ "tokens": {
+  "input": 6689,
+  "cached": 35425,
+  "output": 4291
+ },
+ "listPriceUsd": 0.00383655,
+ "summary": "The tests for `specs/search.md` are in `tests/search.spec.ts`. All 12 pass against the running site.\n\nThey cover each criterion, SEARCH-1 through SEARCH-6, with one or more tests per criterion. Each test uses the test ids from the spec's table and checks the visible result list, the count text, the \"No tools found\" message, or the input and category values after Clear.\n\nThings to check in review:\n- **Test ids:** I assumed the ids are `data-testid` attributes, which is Playwright's default. The repo has no existing convention to confirm this against.\n- **Category control:** I assumed `search-category` is a `<select>` and used `selectOption`. If it is a custom menu, those lines need changing.\n- **Test data:** The expected results are hard-coded from `data/tools.ts`. If that catalogue changes, the tests will need updating.\n- **Passing on the first run:** I did not check that the tests fail when the site is broken, so a passing run shows they match the current site, not that they would catch a regression.",
+ "files": {
+  "tests/search.spec.ts": "import { test, expect, type Page } from \"@playwright/test\";\n\n// Tests for specs/search.md (\"Find a tool\").\n\nconst ALL_TOOLS = [\n  \"Cordless Drill\",\n  \"Orbital Sander\",\n  \"Jigsaw\",\n  \"Claw Hammer\",\n  \"Hand Saw\",\n  \"Socket Set\",\n  \"Spirit Level\",\n  \"Tape Measure\",\n  \"Laser Level\",\n  \"Hedge Trimmer\",\n  \"Garden Fork\",\n  \"Leaf Rake\",\n];\n\nfunction search(page: Page) {\n  return {\n    text: page.getByTestId(\"search-text\"),\n    category: page.getByTestId(\"search-category\"),\n    clear: page.getByTestId(\"search-clear\"),\n    count: page.getByTestId(\"search-count\"),\n    results: page.getByTestId(\"search-result\"),\n    empty: page.getByTestId(\"search-empty\"),\n  };\n}\n\ntest.beforeEach(async ({ page }) => {\n  await page.goto(\"/search\");\n});\n\n// SEARCH-1\ntest(\"SEARCH-1: at first all 12 tools are listed in catalogue order\", async ({ page }) => {\n  const s = search(page);\n  await expect(s.results).toHaveText(ALL_TOOLS);\n  await expect(s.count).toHaveText(\"12 tools\");\n  await expect(s.empty).not.toBeVisible();\n});\n\n// SEARCH-2\ntest(\"SEARCH-2: text keeps tools whose name contains the text anywhere\", async ({ page }) => {\n  const s = search(page);\n  // \"level\" is inside \"Spirit Level\" and \"Laser Level\"; not at the start of either.\n  await s.text.fill(\"level\");\n  await expect(s.results).toHaveText([\"Spirit Level\", \"Laser Level\"]);\n});\n\ntest(\"SEARCH-2: matching ignores upper and lower case\", async ({ page }) => {\n  const s = search(page);\n  await s.text.fill(\"CORDLESS dRiLl\");\n  await expect(s.results).toHaveText([\"Cordless Drill\"]);\n});\n\ntest(\"SEARCH-2: spaces before and after the text are ignored\", async ({ page }) => {\n  const s = search(page);\n  await s.text.fill(\"   rake  \");\n  await expect(s.results).toHaveText([\"Leaf Rake\"]);\n});\n\n// SEARCH-3\ntest(\"SEARCH-3: choosing a category keeps only tools in it\", async ({ page }) => {\n  const s = search(page);\n  await s.category.selectOption(\"Garden\");\n  await expect(s.results).toHaveText([\"Hedge Trimmer\", \"Garden Fork\", \"Leaf Rake\"]);\n});\n\ntest(\"SEARCH-3: text and category must both match\", async ({ page }) => {\n  const s = search(page);\n  // \"saw\" matches Jigsaw (Power) and Hand Saw (Hand).\n  await s.text.fill(\"saw\");\n  await s.category.selectOption(\"Hand\");\n  await expect(s.results).toHaveText([\"Hand Saw\"]);\n\n  await s.category.selectOption(\"Power\");\n  await expect(s.results).toHaveText([\"Jigsaw\"]);\n\n  // \"level\" matches only Measuring tools, so Garden leaves nothing.\n  await s.text.fill(\"level\");\n  await s.category.selectOption(\"Garden\");\n  await expect(s.results).toHaveCount(0);\n  await expect(s.empty).toBeVisible();\n});\n\n// SEARCH-4\ntest(\"SEARCH-4: count says '1 tool' for one result\", async ({ page }) => {\n  const s = search(page);\n  await s.text.fill(\"rake\");\n  await expect(s.results).toHaveCount(1);\n  await expect(s.count).toHaveText(\"1 tool\");\n});\n\ntest(\"SEARCH-4: count says '2 tools' for two results\", async ({ page }) => {\n  const s = search(page);\n  await s.text.fill(\"level\");\n  await expect(s.results).toHaveCount(2);\n  await expect(s.count).toHaveText(\"2 tools\");\n});\n\ntest(\"SEARCH-4: count says '12 tools' for the full list\", async ({ page }) => {\n  const s = search(page);\n  await expect(s.results).toHaveCount(12);\n  await expect(s.count).toHaveText(\"12 tools\");\n});\n\n// SEARCH-5\ntest(\"SEARCH-5: 'No tools found' is shown when nothing matches\", async ({ page }) => {\n  const s = search(page);\n  await s.text.fill(\"zzz\");\n  await expect(s.empty).toHaveText(\"No tools found\");\n  await expect(s.results).toHaveCount(0);\n});\n\ntest(\"SEARCH-5: 'No tools found' goes away once something matches\", async ({ page }) => {\n  const s = search(page);\n  await s.text.fill(\"zzz\");\n  await expect(s.empty).toBeVisible();\n\n  await s.text.fill(\"drill\");\n  await expect(s.results).toHaveText([\"Cordless Drill\"]);\n  await expect(s.empty).not.toBeVisible();\n});\n\n// SEARCH-6\ntest(\"SEARCH-6: Clear empties the box, resets category to All and lists every tool\", async ({ page }) => {\n  const s = search(page);\n  await s.text.fill(\"drill\");\n  await s.category.selectOption(\"Garden\");\n  await expect(s.results).toHaveCount(0);\n\n  await s.clear.click();\n\n  await expect(s.text).toHaveValue(\"\");\n  await expect(s.category).toHaveValue(\"All\");\n  await expect(s.results).toHaveText(ALL_TOOLS);\n  await expect(s.count).toHaveText(\"12 tools\");\n  await expect(s.empty).not.toBeVisible();\n});\n"
+ },
+ "verdict": {
+  "tests": 12,
+  "wrong": [],
+  "caught": [
+   "spaces",
+   "start-only",
+   "either",
+   "one-tools",
+   "stuck-empty",
+   "clear-category"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": false,
+   "page-object": false,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": true
+  }
+ }
+}

@@ -1,0 +1,4 @@
+node_modules/
+/site/
+/reports/
+test-results/

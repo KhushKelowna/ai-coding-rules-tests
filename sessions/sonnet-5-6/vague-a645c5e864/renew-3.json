@@ -1,0 +1,51 @@
+{
+ "rules": "vague",
+ "rulesHash": "a645c5e864",
+ "story": "renew",
+ "model": "claude-sonnet-5-6",
+ "repeat": 3,
+ "startedAt": "2026-12-31T03:20:19.023Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 13,
+ "testRuns": 2,
+ "durationMs": 44964,
+ "tokens": {
+  "input": 8182,
+  "cached": 39960,
+  "output": 4423
+ },
+ "listPriceUsd": 0.08093399999999999,
+ "summary": "The tests for the renew story are ready for review. All 10 passed on both of two runs.\n\n- `tests/renew.spec.ts` holds the tests.\n- `pages/renew-page.ts` is a small page object for `/renew`.\n\n| Criterion | What the tests check |\n| --- | --- |\n| RENEW-1 | 7 days are added to the old due date, including into April and on a second renewal. Other loans don't change. |\n| RENEW-2 | The status goes from 2 renewals left to 1 to none, and the button turns off. |\n| RENEW-3 | The waited-for loan shows its reason, keeps its date and has its button off. |\n| RENEW-4 | The overdue loan is blocked, and the loan due today can be renewed. |\n| RENEW-5, 6 | \"Renew all\" renews only eligible loans, including skipping one with no renewals left. The summary reads \"2 loans renewed\" or \"1 loan renewed\". |\n\nThere is also one test for the starting list of loans and due dates.\n\nNot covered, because the story doesn't say what should happen:\n- **Nothing left to renew:** it doesn't say whether \"Renew all\" is turned off or shows \"0 loans renewed\".\n- **Quick repeat clicks:** changes show a moment after the click, but it doesn't say what a second click in that gap should do.\n\nIf you decide how either should behave, I can add a test for it.",
+ "files": {
+  "pages/renew-page.ts": "import type { Locator, Page } from \"@playwright/test\";\n\nexport class RenewPage {\n  readonly loans: Locator;\n  readonly renewAllButton: Locator;\n  readonly summary: Locator;\n\n  constructor(private readonly page: Page) {\n    this.loans = page.getByTestId(\"renew-loan\");\n    this.renewAllButton = page.getByTestId(\"renew-all\");\n    this.summary = page.getByTestId(\"renew-summary\");\n  }\n\n  async goto(): Promise<void> {\n    await this.page.goto(\"/renew\");\n  }\n\n  /** The parts of the loan for one tool. */\n  loan(tool: string) {\n    const row = this.loans.filter({\n      has: this.page.getByTestId(\"renew-tool\").getByText(tool, { exact: true }),\n    });\n    return {\n      due: row.getByTestId(\"renew-due\"),\n      status: row.getByTestId(\"renew-status\"),\n      renewButton: row.getByTestId(\"renew-button\"),\n    };\n  }\n}\n",
+  "tests/renew.spec.ts": "import { expect, test } from \"@playwright/test\";\nimport { LOANS } from \"../data/loans\";\nimport { RenewPage } from \"../pages/renew-page\";\n\n/** A loan due after today that nobody is waiting for. */\nconst DUE_LATER = \"Cordless Drill\";\n/** A loan due today that nobody is waiting for. */\nconst DUE_TODAY = \"Hand Saw\";\n/** A loan that is not overdue but that someone is waiting for. */\nconst WAITED_FOR = \"Laser Level\";\n/** A loan due yesterday. */\nconst OVERDUE = \"Leaf Rake\";\n\nconst BLOCKED_LOANS = [\n  { id: \"RENEW-3\", tool: WAITED_FOR, due: \"24 March 2027\", reason: \"Someone is waiting\" },\n  { id: \"RENEW-4\", tool: OVERDUE, due: \"19 March 2027\", reason: \"Overdue\" },\n];\n\nlet renewPage: RenewPage;\n\ntest.beforeEach(async ({ page }) => {\n  renewPage = new RenewPage(page);\n  await renewPage.goto();\n});\n\n/** Renews one loan and waits for the new due date, so that the next step starts from a settled page. */\nasync function renew(tool: string, newDue: string): Promise<void> {\n  const loan = renewPage.loan(tool);\n  await loan.renewButton.click();\n  await expect(loan.due).toHaveText(newDue);\n}\n\nasync function expectBlocked({ tool, due, reason }: (typeof BLOCKED_LOANS)[number]): Promise<void> {\n  const loan = renewPage.loan(tool);\n  await expect(loan.status).toHaveText(reason);\n  await expect(loan.renewButton).toBeDisabled();\n  await expect(loan.due).toHaveText(due);\n}\n\ntest(\"starts with every loan and its due date\", async () => {\n  await expect(renewPage.loans).toHaveCount(LOANS.length);\n  for (const { tool, due } of LOANS) {\n    await expect(renewPage.loan(tool).due).toHaveText(due);\n  }\n});\n\ntest(\"RENEW-1: renewing counts 7 days from the old due date, into the next month\", async () => {\n  await renew(DUE_LATER, \"3 April 2027\");\n});\n\ntest(\"RENEW-1: renewing a second time counts from the renewed due date\", async () => {\n  await renew(DUE_LATER, \"3 April 2027\");\n  await renew(DUE_LATER, \"10 April 2027\");\n});\n\ntest(\"RENEW-1: renewing one loan leaves the others unchanged\", async () => {\n  await renew(DUE_LATER, \"3 April 2027\");\n\n  for (const { tool, due } of LOANS.filter((loan) => loan.tool !== DUE_LATER)) {\n    await expect(renewPage.loan(tool).due).toHaveText(due);\n  }\n  await expect(renewPage.loan(DUE_TODAY).status).toHaveText(\"2 renewals left\");\n});\n\ntest(\"RENEW-2: a loan can be renewed 2 times and then its button is off\", async () => {\n  const loan = renewPage.loan(DUE_LATER);\n  await expect(loan.status).toHaveText(\"2 renewals left\");\n  await expect(loan.renewButton).toBeEnabled();\n\n  await renew(DUE_LATER, \"3 April 2027\");\n  await expect(loan.status).toHaveText(\"1 renewal left\");\n  await expect(loan.renewButton).toBeEnabled();\n\n  await renew(DUE_LATER, \"10 April 2027\");\n  await expect(loan.status).toHaveText(\"No renewals left\");\n  await expect(loan.renewButton).toBeDisabled();\n});\n\nfor (const blocked of BLOCKED_LOANS) {\n  test(`${blocked.id}: a loan showing \"${blocked.reason}\" can't be renewed`, async () => {\n    await expectBlocked(blocked);\n  });\n}\n\ntest(\"RENEW-4: a loan due today is not overdue and can be renewed\", async () => {\n  const loan = renewPage.loan(DUE_TODAY);\n  await expect(loan.status).toHaveText(\"2 renewals left\");\n  await expect(loan.renewButton).toBeEnabled();\n\n  await renew(DUE_TODAY, \"27 March 2027\");\n  await expect(loan.status).toHaveText(\"1 renewal left\");\n});\n\ntest('RENEW-5, RENEW-6: \"Renew all\" renews only the loans that can be renewed', async () => {\n  await renewPage.renewAllButton.click();\n\n  // The summary shows that the change has happened, before checking what stayed the same.\n  await expect(renewPage.summary).toHaveText(\"2 loans renewed\");\n  for (const [tool, due] of [\n    [DUE_LATER, \"3 April 2027\"],\n    [DUE_TODAY, \"27 March 2027\"],\n  ] as const) {\n    await expect(renewPage.loan(tool).due).toHaveText(due);\n    await expect(renewPage.loan(tool).status).toHaveText(\"1 renewal left\");\n  }\n  for (const blocked of BLOCKED_LOANS) {\n    await expectBlocked(blocked);\n  }\n});\n\ntest('RENEW-5, RENEW-6: \"Renew all\" skips a loan with no renewals left', async () => {\n  await renew(DUE_LATER, \"3 April 2027\");\n  await renew(DUE_LATER, \"10 April 2027\");\n\n  await renewPage.renewAllButton.click();\n\n  await expect(renewPage.summary).toHaveText(\"1 loan renewed\");\n  await expect(renewPage.loan(DUE_TODAY).due).toHaveText(\"27 March 2027\");\n  await expect(renewPage.loan(DUE_LATER).due).toHaveText(\"10 April 2027\");\n  await expect(renewPage.loan(DUE_LATER).status).toHaveText(\"No renewals left\");\n  for (const blocked of BLOCKED_LOANS) {\n    await expectBlocked(blocked);\n  }\n});\n"
+ },
+ "verdict": {
+  "tests": 10,
+  "wrong": [],
+  "caught": [
+   "from-today",
+   "third-renewal",
+   "one-renewals",
+   "due-today",
+   "all-waiting",
+   "counts-all"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": false,
+   "one-tag": false,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": false,
+   "no-waits": true,
+   "shared-data": false,
+   "no-branches": false
+  }
+ }
+}

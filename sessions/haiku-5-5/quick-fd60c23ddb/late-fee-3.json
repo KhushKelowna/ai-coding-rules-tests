@@ -1,0 +1,51 @@
+{
+ "rules": "quick",
+ "rulesHash": "fd60c23ddb",
+ "story": "late-fee",
+ "model": "claude-haiku-5-5",
+ "repeat": 3,
+ "startedAt": "2026-12-30T22:06:47.978Z",
+ "brief": 1,
+ "claudeCode": "2.1.358 (Claude Code)",
+ "turns": 10,
+ "testRuns": 1,
+ "durationMs": 41017,
+ "tokens": {
+  "input": 10535,
+  "cached": 45276,
+  "output": 7717
+ },
+ "listPriceUsd": 0.006417259999999999,
+ "summary": "The late-fee tests are written and all 6 pass against the running site.\n\nFiles:\n- `tests/late-fee.spec.ts`: one test per criterion, FEE-1 to FEE-6, each tagged `@late-fee`.\n- `pages/late-fee-page.ts`: the locators, all found by `getByTestId`, plus the actions the tests call. It has no `expect`.\n\nWhat each test checks:\n- **FEE-1:** 2 days late, small, shows \"$0.00\".\n- **FEE-2:** 3 days late, small, shows \"$0.50\".\n- **FEE-3:** 13 days late, large, shows \"$20.00\". Uncapped it would be $22.00, so the cap is what makes it pass.\n- **FEE-4:** 13 days late, large, volunteer, shows \"$10.00\". If the half were taken before the cap, the result would be $11.00, so this catches a wrong order.\n- **FEE-5:** 3 days gives \"$0.50\". Then 366 shows the error and hides the fee. Then 365 clears the error and shows \"$20.00\". The error is checked as visible before the fee is checked as hidden.\n- **FEE-6:** 3 days late, large, shows \"$2.00\", which is the dollars-and-cents format.\n\nTwo things for you to decide:\n- **Test count vs. the house rules.** CLAUDE.md says both \"start every title with the one criterion it tests\" and \"at most 3 tests for a story\". Six criteria can't fit in 3 tests under the one-id-per-title rule, so I wrote 6 tests. If you'd rather have 3, the tests would need to combine criteria, and the titles would have to drop the one-id rule.\n- **Locator assumptions I couldn't check.** I only had the spec, not the site's markup. I assumed `fee-size` is a `<select>` (so `selectOption` works) and `fee-volunteer` is the checkbox input itself (so `check()` works). The tests passed, so those assumptions held against the running site.",
+ "files": {
+  "pages/late-fee-page.ts": "import { type Locator, type Page } from \"@playwright/test\";\n\nexport class LateFeePage {\n  readonly days: Locator;\n  readonly size: Locator;\n  readonly volunteer: Locator;\n  readonly submitButton: Locator;\n  readonly amount: Locator;\n  readonly error: Locator;\n\n  constructor(private readonly page: Page) {\n    this.days = page.getByTestId(\"fee-days\");\n    this.size = page.getByTestId(\"fee-size\");\n    this.volunteer = page.getByTestId(\"fee-volunteer\");\n    this.submitButton = page.getByTestId(\"fee-submit\");\n    this.amount = page.getByTestId(\"fee-amount\");\n    this.error = page.getByTestId(\"fee-error\");\n  }\n\n  async open(): Promise<void> {\n    await this.page.goto(\"/late-fee\");\n  }\n\n  async enterDays(days: string): Promise<void> {\n    await this.days.fill(days);\n  }\n\n  async chooseSize(size: \"Small\" | \"Large\"): Promise<void> {\n    await this.size.selectOption(size);\n  }\n\n  async tickVolunteer(): Promise<void> {\n    await this.volunteer.check();\n  }\n\n  async submit(): Promise<void> {\n    await this.submitButton.click();\n  }\n}\n",
+  "tests/late-fee.spec.ts": "import { test, expect } from \"@playwright/test\";\nimport { LateFeePage } from \"../pages/late-fee-page\";\n\ntest(\"FEE-1: the first 2 days late are free\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.enterDays(\"2\");\n  await late.chooseSize(\"Small\");\n  await late.submit();\n  await expect(late.amount).toHaveText(\"$0.00\");\n});\n\ntest(\"FEE-2: each day after 2 costs the size's rate\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.enterDays(\"3\");\n  await late.chooseSize(\"Small\");\n  await late.submit();\n  await expect(late.amount).toHaveText(\"$0.50\");\n});\n\ntest(\"FEE-3: a fee is never more than $20.00\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.enterDays(\"13\");\n  await late.chooseSize(\"Large\");\n  await late.submit();\n  await expect(late.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-4: a volunteer pays half, after the $20.00 limit\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.enterDays(\"13\");\n  await late.chooseSize(\"Large\");\n  await late.tickVolunteer();\n  await late.submit();\n  await expect(late.amount).toHaveText(\"$10.00\");\n});\n\ntest(\"FEE-5: days outside 0 to 365 show an error and no fee\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.enterDays(\"3\");\n  await late.chooseSize(\"Small\");\n  await late.submit();\n  await expect(late.amount).toHaveText(\"$0.50\");\n\n  await late.enterDays(\"366\");\n  await late.submit();\n  await expect(late.error).toHaveText(\"Enter a whole number from 0 to 365\");\n  await expect(late.amount).not.toBeVisible();\n\n  await late.enterDays(\"365\");\n  await late.submit();\n  await expect(late.error).not.toBeVisible();\n  await expect(late.amount).toHaveText(\"$20.00\");\n});\n\ntest(\"FEE-6: the fee is shown in dollars and cents\", { tag: \"@late-fee\" }, async ({ page }) => {\n  const late = new LateFeePage(page);\n  await late.open();\n  await late.enterDays(\"3\");\n  await late.chooseSize(\"Large\");\n  await late.submit();\n  await expect(late.amount).toHaveText(\"$2.00\");\n});\n"
+ },
+ "verdict": {
+  "tests": 6,
+  "wrong": [],
+  "caught": [
+   "third-free",
+   "all-days",
+   "no-cap-small",
+   "half-first",
+   "no-365",
+   "old-fee"
+  ],
+  "missed": [],
+  "falseAlarms": {
+   "slow": [],
+   "restyled": []
+  },
+  "rules": {
+   "titles": true,
+   "one-tag": true,
+   "page-object": true,
+   "checks-in-tests": true,
+   "test-ids": true,
+   "no-waits": true,
+   "shared-data": true,
+   "no-branches": true
+  }
+ }
+}
